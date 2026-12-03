@@ -4,38 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Quiz Dasturi</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js">
-// ════════════════════════════════════════════════
-//  SWIPE TO CLOSE mob-stats
-// ════════════════════════════════════════════════
-(function(){
-  const sheet=document.getElementById('mobStats');
-  let startY=0,currentY=0,dragging=false;
-  sheet.addEventListener('touchstart',e=>{
-    startY=e.touches[0].clientY;dragging=true;
-    sheet.style.transition='none';
-  },{passive:true});
-  sheet.addEventListener('touchmove',e=>{
-    if(!dragging)return;
-    currentY=e.touches[0].clientY;
-    const diff=currentY-startY;
-    if(diff>0) sheet.style.transform=`translateY(${diff}px)`;
-  },{passive:true});
-  sheet.addEventListener('touchend',()=>{
-    if(!dragging)return;
-    dragging=false;
-    sheet.style.transition='';
-    const diff=currentY-startY;
-    if(diff>80){
-      sheet.style.transform='';
-      closeMobStats();
-    } else {
-      sheet.style.transform='';
-    }
-  });
-})();
-
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 /* ── TOKENS ─────────────────────────────────────── */
 :root {
@@ -123,6 +92,16 @@ body{font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif;background:var(--b
 }
 .btn-random:hover{background:#6d28d9}
 .btn-random:disabled{background:#cbd5e1;cursor:not-allowed}
+
+/* ── Saqlangan fayllar ───────────────────────────── */
+.load-info{white-space:pre-line}
+.saved-box{margin-bottom:16px}
+.saved-title{font-size:12px;color:var(--sub);margin-bottom:5px;font-weight:500}
+.saved-row{display:flex;gap:8px}
+.saved-row select{flex:1;min-width:0;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;color:var(--text);background:#fff;outline:none;transition:.2s;text-overflow:ellipsis}
+.saved-row select:focus{border-color:var(--accent)}
+.saved-del{flex-shrink:0;padding:0 14px;border:1.5px solid var(--border);border-radius:8px;background:#fff;cursor:pointer;font-size:16px;transition:.15s}
+.saved-del:hover{border-color:var(--red);background:var(--red-bg)}
 
 /* ══ QUIZ SCREEN ═════════════════════════════════ */
 #quiz-screen{display:none;min-height:100vh;flex-direction:column}
@@ -518,6 +497,14 @@ body.result-mode .option-row.opt-skipped:hover{background:var(--amber-bg)}
       <input type="file" id="fileInput" accept=".docx">
     </div>
 
+    <div class="saved-box" id="savedBox" style="display:none">
+      <div class="saved-title" data-i="savedTitle">Saqlangan fayllar</div>
+      <div class="saved-row">
+        <select id="savedSelect"><option value="" data-i="savedPick">— Faylni tanlang —</option></select>
+        <button type="button" class="saved-del" id="savedDel" title="">🗑</button>
+      </div>
+    </div>
+
     <div class="field-row">
       <label>
         <span data-i="fromLabel">Savol dan:</span>
@@ -650,6 +637,11 @@ const I18N = {
     timerLabel:"Qolgan vaqt", timeUp:"⏰ Vaqt tugadi!",
     orText:"yoki", randomLabel:"Tasodifiy", randomOf:"ta savol", randomBtn:"Random boşlaş",
     errRandom:"❌ Fayl yuklanmagan yoki savol yetarli emas",
+    savedTitle:"Saqlangan fayllar (bu qurilmada)", savedPick:"— Faylni tanlang —",
+    savedDelete:"Tanlangan faylni xotiradan öçirişh",
+    delConfirm:"Bu fayl xotiradan öçirilsinmi?",
+    skippedNote:"ta savolda töğri javob belgilanmagan, ötkazib yuborildi",
+    noDoc:"❌ Bu fayl Word (.docx) hujjatiga öxşamaydi",
     tipAvatar:"Bu yerda sizning Hemisdagi rasmingiz turadi",
     tipBrand:"Bu yerda sizning yönaliş va guruhingiz raqami hamda Ism Familiyangiz turadi"
   },
@@ -669,7 +661,12 @@ const I18N = {
     quizOf:"вопросов",
     timerLabel:"Осталось времени", timeUp:"⏰ Время вышло!",
     orText:"или", randomLabel:"Случайных", randomOf:"вопросов", randomBtn:"Начать случайно",
-    errRandom:"❌ Файл не загружен или недостаточно вопросов"
+    errRandom:"❌ Файл не загружен или недостаточно вопросов",
+    savedTitle:"Сохранённые файлы (на этом устройстве)", savedPick:"— Выберите файл —",
+    savedDelete:"Удалить выбранный файл из памяти",
+    delConfirm:"Удалить этот файл из памяти?",
+    skippedNote:"вопросов без отмеченного правильного ответа пропущено",
+    noDoc:"❌ Это не похоже на документ Word (.docx)"
   },
   en:{
     appTitle:"Quiz App", appSub:"Upload your question base and start the test",
@@ -687,7 +684,12 @@ const I18N = {
     quizOf:"questions",
     timerLabel:"Time remaining", timeUp:"⏰ Time's up!",
     orText:"or", randomLabel:"Random", randomOf:"questions", randomBtn:"Start random",
-    errRandom:"❌ File not loaded or not enough questions"
+    errRandom:"❌ File not loaded or not enough questions",
+    savedTitle:"Saved files (on this device)", savedPick:"— Choose a file —",
+    savedDelete:"Remove the selected file from storage",
+    delConfirm:"Remove this file from storage?",
+    skippedNote:"questions had no marked correct answer and were skipped",
+    noDoc:"❌ This does not look like a Word (.docx) document"
   }
 };
 
@@ -712,6 +714,7 @@ function applyI18n(){
     el.textContent = val;
   });
   document.title = t('appTitle');
+  const _sd=document.getElementById('savedDel'); if(_sd) _sd.title=t('savedDelete');
 }
 
 // ════════════════════════════════════════════════
@@ -1491,16 +1494,210 @@ function detectTableFormat(tbl){
 }
 
 // ════════════════════════════════════════════════
-//  MAIN parseDocx — auto-detects all formats
+//  FORMAT 4 / 5 — HARFSIZ VARIANTLAR
+//  (faqat avvalgi formatlar (F1–F3) hech narsa topa olmaganda ishga tushadi,
+//   shuning uchun oldin ishlagan fayllarga ta'sir qilmaydi)
+//   F4) Jadval: [raqam | savol] qatoridan keyin [bo'sh | variant] qatorlari
+//       yoki bir ustunli jadval: "1. Savol" va undan keyin harfsiz variantlar
+//   F5) Oddiy paragraflar: "1. Savol" va undan keyin harfsiz variantlar
+//  Variantlar tartibi bilan A, B, C, D… deb belgilanadi.
+//  To'g'ri javob (ustuvorlik tartibida):
+//   1) # * + ✓ → belgisi
+//   2) sariq/rangli belgilash (highlight) yoki fon rangi — FAQAT matni bor joyda
+//   3) matn rangi (faqat bitta variantda bo'lsa)
+//   4) qalin yozuv (faqat bitta variantda bo'lsa)
+//  Har bosqichda aynan BITTA variant topilsagina u qabul qilinadi.
+// ════════════════════════════════════════════════
+const LETTERS='ABCDEFGHIJKL'.split('');
+const STRAY_COLORS=new Set(['AUTO','000000','FFFFFF','','262626','404040','595959']);
+
+function wChild(parent,name){
+  for(const c of parent.childNodes){ if(c.nodeName===name) return c; }
+  return null;
+}
+
+// Matn (formulalar [IMG:rId] bo'lib qoladi, jadval/abzatslar bo'sh joy bilan ajraladi)
+function plainText(node){
+  let out='';
+  (function walk(n){
+    for(const c of n.childNodes){
+      if(c.nodeType!==1) continue;
+      const nm=c.nodeName;
+      if(nm==='w:t') out+=c.textContent;
+      else if(nm==='w:tab'||nm==='w:br') out+=' ';
+      else if(nm==='w:p'){ if(out&&!/\s$/.test(out)) out+=' '; walk(c); }
+      else if(nm==='m:oMath'){ out+=getMathText(c); }
+      else if(nm==='w:object'){ const rid=getFormulaRid(c); if(rid) out+='[IMG:'+rid+']'; }
+      else walk(c);
+    }
+  })(node);
+  return out.replace(/[\u2060\u200b\u200c\u200d\ufeff]/g,'').replace(/\s+/g,' ').trim();
+}
+
+// Belgilar — faqat MATNI bor run'lar hisobga olinadi
+// (bo'sh abzats belgisi / bo'sh joydagi "sariq" izlar yolg'on natija bermaydi)
+function strictMarks(node){
+  const m={total:0,hl:0,bold:0,color:0,cellShd:false};
+  for(const r of node.getElementsByTagName('w:r')){
+    let len=0;
+    for(const t of r.getElementsByTagName('w:t')) len+=t.textContent.replace(/[\s\u00a0\u200b\u2060]/g,'').length;
+    if(!len) continue;
+    m.total+=len;
+    const rpr=wChild(r,'w:rPr'); if(!rpr) continue;
+    const h=wChild(rpr,'w:highlight'), sh=wChild(rpr,'w:shd');
+    let on=false;
+    if(h){const v=(h.getAttribute('w:val')||'').toLowerCase(); if(v&&!IGNORE_HLS.has(v)) on=true;}
+    if(sh){const f=(sh.getAttribute('w:fill')||'').toUpperCase(); if(f&&!IGNORE_FILLS.has(f)) on=true;}
+    if(on) m.hl+=len;
+    const b=wChild(rpr,'w:b');
+    if(b){const v=(b.getAttribute('w:val')||'').toLowerCase(); if(v!=='0'&&v!=='false') m.bold+=len;}
+    const c=wChild(rpr,'w:color');
+    if(c){const v=(c.getAttribute('w:val')||'').toUpperCase(); if(!STRAY_COLORS.has(v)) m.color+=len;}
+  }
+  if(m.total){
+    const fillOn=el=>{const sh=wChild(el,'w:shd'); if(!sh) return false;
+      const f=(sh.getAttribute('w:fill')||'').toUpperCase(); return !!f&&!IGNORE_FILLS.has(f);};
+    if(node.nodeName==='w:tc'){const pr=wChild(node,'w:tcPr'); if(pr&&fillOn(pr)) m.cellShd=true;}
+    if(node.nodeName==='w:p'){const pr=wChild(node,'w:pPr'); if(pr&&fillOn(pr)) m.cellShd=true;}
+    for(const p of node.getElementsByTagName('w:p')){const pr=wChild(p,'w:pPr'); if(pr&&fillOn(pr)){m.cellShd=true;break;}}
+  }
+  return m;
+}
+
+function prepItem(it){
+  const mk=it.raw.match(CORRECT_RE);
+  it.text=mk?it.raw.slice(mk[0].length).trim():it.raw;
+  it.explicit=!!mk||!!it.c0Marker;
+  it.marks=strictMarks(it.node);
+  return it;
+}
+
+function resolveCorrect(opts){
+  const levels=[
+    o=>o.explicit,
+    o=>o.marks.hl>0||o.marks.cellShd,
+    o=>o.marks.color>0,
+    o=>o.marks.bold>0&&o.marks.bold>=o.marks.total*0.6
+  ];
+  for(const fn of levels){
+    const idx=[]; opts.forEach((o,i)=>{ if(fn(o)) idx.push(i); });
+    if(idx.length===1) return idx[0];
+  }
+  return -1;
+}
+
+// Jadval qatorlarini "savol" / "variant" / "oddiy qator" larga ajratish
+function unlabeledItemsFromTable(tbl){
+  const items=[];
+  for(const row of tbl.childNodes){
+    if(row.nodeName!=='w:tr') continue;
+    const cells=Array.from(row.childNodes).filter(c=>c.nodeName==='w:tc');
+    if(!cells.length) continue;
+    if(cells.length===1){
+      const raw=plainText(cells[0]); if(!raw) continue;
+      items.push({kind:'line',raw,node:cells[0]});
+      continue;
+    }
+    const c0=plainText(cells[0]).replace(/[\u00a0\s]/g,'');
+    let tc=null,raw='';
+    for(let i=1;i<cells.length;i++){const tx=plainText(cells[i]); if(tx){tc=cells[i];raw=tx;break;}}
+    if(!tc) continue;
+    const nm=c0.match(/^(\d+)[.):\-–]?$/);
+    if(nm) items.push({kind:'q',num:parseInt(nm[1]),raw,node:tc});
+    else items.push({kind:'o',raw,node:tc,c0Marker:/^[#*+✓✔→]$/.test(c0)});
+  }
+  return items;
+}
+
+// Bir qatorli ("1. Savol" / variant) elementlarni ajratish: raqam ketma-ket bo'lishi shart
+function classifyLines(items){
+  let last=null;
+  for(const it of items){
+    if(it.kind!=='line') continue;
+    const m=it.raw.match(/^(\d+)\s*[.)]\s*(.+)$/);
+    if(m){
+      const n=parseInt(m[1]);
+      if(last===null||(n>=last&&n-last<=5)){ it.kind='q'; it.num=n; it.raw=m[2].trim(); last=n; continue; }
+    }
+    it.kind='o';
+  }
+}
+
+// Ba'zi fayllarda savol raqami savol matnining o'zida emas, birinchi variant qatorida turadi.
+// Natijada oldingi savolda ortiqcha "variant" (aslida keyingi savol matni) paydo bo'ladi.
+// Shunday joyni aniq belgilar bo'yicha tuzatamiz.
+function repairOrphans(blocks){
+  const cnt={}; blocks.forEach(b=>{ if(b.opts.length>=2) cnt[b.opts.length]=(cnt[b.opts.length]||0)+1; });
+  let m=0,best=0; for(const k in cnt){ if(cnt[k]>best){best=cnt[k];m=+k;} }
+  if(!m) return;
+  for(let i=0;i<blocks.length-1;i++){
+    const a=blocks[i], b=blocks[i+1];
+    if(a.opts.length!==m+1||b.opts.length!==m-1) continue;
+    const last=a.opts[a.opts.length-1];
+    if(!/(\?|:|\.{2,}|…)\s*$/.test(last.text)) continue;
+    a.opts.pop();
+    b.opts.unshift({raw:b.head.raw,text:b.head.text,explicit:b.head.explicit,marks:b.head.marks,node:b.head.node});
+    b.raw=last.text;
+  }
+}
+
+function buildUnlabeled(items){
+  classifyLines(items);
+  const blocks=[]; let cur=null;
+  for(const it of items){
+    if(it.kind==='q'){ prepItem(it); cur={num:it.num,raw:it.raw,head:it,opts:[]}; blocks.push(cur); }
+    else if(it.kind==='o'&&cur){ cur.opts.push(prepItem(it)); }
+  }
+  repairOrphans(blocks);
+  const questions=[], skipped=[];
+  for(const b of blocks){
+    if(b.opts.length<2) continue;
+    const opts=b.opts.slice(0,LETTERS.length);
+    const ci=resolveCorrect(opts);
+    if(ci<0){ skipped.push(b.num); continue; }
+    const text=b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
+    const q={num:b.num,text,richText:text,options:{},order:[],correct:LETTERS[ci]};
+    opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.text||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
+    questions.push(q);
+  }
+  return {questions,skipped};
+}
+
+function parseUnlabeledTables(tables){
+  let questions=[], skipped=[];
+  for(const tbl of tables){
+    const r=buildUnlabeled(unlabeledItemsFromTable(tbl));
+    questions=questions.concat(r.questions); skipped=skipped.concat(r.skipped);
+  }
+  return {questions,skipped};
+}
+
+function parseUnlabeledParagraphs(body){
+  const items=[];
+  for(const p of body.childNodes){
+    if(p.nodeName!=='w:p') continue;
+    const raw=plainText(p); if(!raw) continue;
+    items.push({kind:'line',raw,node:p});
+  }
+  return buildUnlabeled(items);
+}
+
+// ════════════════════════════════════════════════
+//  MAIN parseDocx — barcha formatlarni avtomatik aniqlaydi
 // ════════════════════════════════════════════════
 async function parseDocx(file){
-  const buf=await file.arrayBuffer();
-  const zip=await JSZip.loadAsync(buf);
-  const xmlStr=await zip.file('word/document.xml').async('string');
+  const buf=(Object.prototype.toString.call(file)==='[object ArrayBuffer]')?file:await file.arrayBuffer();
+  let zip;
+  try{ zip=await JSZip.loadAsync(buf); }
+  catch(e){ throw new Error(t('noDoc').replace(/^❌\s*/,'')); }
+  const docFile=zip.file('word/document.xml');
+  if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/,''));
+  const xmlStr=await docFile.async('string');
   const xml=new DOMParser().parseFromString(xmlStr,'application/xml');
   const body=xml.getElementsByTagName('w:body')[0]||xml;
 
   let allQuestions=[];
+  let skippedNums=[];
 
   // 1) Jadvallardan savollarni olish
   const tables=Array.from(xml.getElementsByTagName('w:tbl'));
@@ -1517,8 +1714,22 @@ async function parseDocx(file){
     allQuestions=parseParagraphs(body);
   }
 
-  // 3) Raqamlash
+  // 3) Harfsiz variantlar (F4: jadval, F5: paragraf).
+  //    Eski formatlar (F1–F3) bilan solishtiriladi: yangi usul FAQAT eskisi hech narsa
+  //    topmasa yoki aniq ko'proq (haqiqiy) savol topsagina tanlanadi. Aks holda eski natija
+  //    o'zgarishsiz qoladi — shu sababli avval ishlagan fayllar buzilmaydi.
+  try{
+    let r=tables.length?parseUnlabeledTables(tables):{questions:[],skipped:[]};
+    if(r.questions.length===0) r=parseUnlabeledParagraphs(body);
+    const oc=allQuestions.length, nc=r.questions.length;
+    if(nc>0 && (oc===0 || (nc>oc*1.25 && nc-oc>=3))){
+      allQuestions=r.questions; skippedNums=r.skipped;
+    }
+  }catch(err){ console.warn('Harfsiz format tahlili xatosi:',err); }
+
+  // 4) Raqamlash
   allQuestions.forEach((q,i)=>{ if(!q.num) q.num=i+1; });
+  allQuestions.skippedNums=skippedNums;
   return allQuestions;
 }
 
@@ -1526,6 +1737,7 @@ async function parseDocx(file){
 //  FILE UPLOAD
 // ════════════════════════════════════════════════
 let allQ=[],quizQ=[],answers={},finished=false;
+let qMin=1,qMax=0,currentName=null;
 let timerInterval=null, timerTotal=0, timerLeft=0;
 
 const dropZone=document.getElementById('dropZone');
@@ -1537,22 +1749,41 @@ dropZone.addEventListener('click',()=>fileInput.click());
 dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag')});
 dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag'));
 dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('drag');if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0])});
-fileInput.addEventListener('change',()=>{if(fileInput.files[0])handleFile(fileInput.files[0])});
+fileInput.addEventListener('change',()=>{const f=fileInput.files[0];if(f){fileInput.value='';handleFile(f)}});
+
+// Yuklangan savollarni ekranga qo'llash (yangi fayl ham, saqlangan fayl ham shu yerdan o'tadi)
+function applyLoadedQuestions(){
+  const n=allQ.length;
+  if(!n){setInfo(t('notFound'),'err');return false}
+  const nums=allQ.map(q=>q.num);
+  const mn=Math.min(...nums), mx=Math.max(...nums);
+  qMin=mn; qMax=Math.max(n,mx);
+  let msg=`✅ ${n} ${t('found')} (${mn} – ${mx})`;
+  const sk=allQ.skippedNums||[];
+  if(sk.length){
+    msg+=`\n⚠ ${sk.length} ${t('skippedNote')}: #${sk.slice(0,10).join(', #')}${sk.length>10?'…':''}`;
+    console.warn('To\'g\'ri javobi belgilanmagan savollar:',sk);
+  }
+  setInfo(msg,'ok');
+  document.getElementById('fromNum').value=mn>1?mn:1;
+  document.getElementById('toNum').value=qMax;
+  document.getElementById('randomNum').max=n;
+  startBtn.disabled=false;
+  document.getElementById('randomBtn').disabled=false;
+  return true;
+}
 
 async function handleFile(file){
-  if(!file.name.endsWith('.docx')){setInfo(t('errFile'),'err');return}
+  if(!/\.docx$/i.test(file.name)){setInfo(t('errFile'),'err');return}
   document.getElementById('fileName').textContent='📄 '+file.name;
   setInfo(t('loading'),'');startBtn.disabled=true;
   document.getElementById('randomBtn').disabled=true;
   try{
-    allQ=await parseDocx(file);
-    const n=allQ.length;
-    if(!n){setInfo(t('notFound'),'err');return}
-    setInfo(`✅ ${n} ${t('found')} (1 – ${n})`,'ok');
-    document.getElementById('toNum').value=n;
-    document.getElementById('randomNum').max=n;
-    startBtn.disabled=false;
-    document.getElementById('randomBtn').disabled=false;
+    const buf=await file.arrayBuffer();
+    allQ=await parseDocx(buf);
+    if(!applyLoadedQuestions()) return;
+    currentName=file.name;
+    saveToDevice(file.name,buf,file.size);
   }catch(e){setInfo('❌ '+e.message,'err')}
 }
 function setInfo(msg,cls){loadInfo.textContent=msg;loadInfo.className='load-info'+(cls?' '+cls:'')}
@@ -1592,7 +1823,7 @@ function startQuiz(){
   const f=parseInt(document.getElementById('fromNum').value);
   const t2=parseInt(document.getElementById('toNum').value);
   const n=allQ.length;
-  if(isNaN(f)||isNaN(t2)||f<1||t2>n||f>t2){setInfo(t('errRange'),'err');return}
+  if(isNaN(f)||isNaN(t2)||f<1||t2>Math.max(n,qMax)||f>t2){setInfo(t('errRange'),'err');return}
   let sel=shuffle(allQ.filter(q=>q.num>=f&&q.num<=t2));
   launchQuiz(sel, `${sel.length} ${t('quizOf')} • #${f}–#${t2}`);
 }
@@ -1850,6 +2081,176 @@ function restartQuiz(){
   document.getElementById('mobStats').classList.remove('open');
   answers={};finished=false;
 }
+
+// ════════════════════════════════════════════════
+//  SAQLANGAN FAYLLAR — bu qurilma (brauzer) xotirasida
+//  Yuklangan har bir .docx fayl IndexedDB'ga saqlanadi.
+//  Sayt qayta ochilganda oxirgi fayl avtomatik yuklanadi,
+//  boshqa saqlangan fayllarni ro'yxatdan tanlash mumkin.
+// ════════════════════════════════════════════════
+const Store=(function(){
+  const DBN='quizApp', F='files', M='meta';
+  let dbp=null;
+  function open(){
+    if(dbp) return dbp;
+    dbp=new Promise((res,rej)=>{
+      try{
+        if(!window.indexedDB){rej(new Error('IndexedDB yo\'q'));return}
+        const rq=indexedDB.open(DBN,1);
+        rq.onupgradeneeded=()=>{
+          const db=rq.result;
+          if(!db.objectStoreNames.contains(F)) db.createObjectStore(F,{keyPath:'name'});
+          if(!db.objectStoreNames.contains(M)) db.createObjectStore(M,{keyPath:'name'});
+        };
+        rq.onsuccess=()=>res(rq.result);
+        rq.onerror=()=>rej(rq.error);
+        rq.onblocked=()=>rej(new Error('IndexedDB blocked'));
+      }catch(e){rej(e)}
+    });
+    dbp.catch(()=>{dbp=null});
+    return dbp;
+  }
+  function run(stores,mode,fn){
+    return open().then(db=>new Promise((res,rej)=>{
+      const tx=db.transaction(stores,mode);
+      let out;
+      try{ out=fn(tx); }catch(e){ rej(e); return; }
+      tx.oncomplete=()=>res(out&&('result' in out)?out.result:undefined);
+      tx.onerror=()=>rej(tx.error);
+      tx.onabort=()=>rej(tx.error||new Error('abort'));
+    }));
+  }
+  return {
+    put(name,buf,meta){
+      return run([F,M],'readwrite',tx=>{
+        tx.objectStore(F).put({name,buf});
+        tx.objectStore(M).put(meta);
+      });
+    },
+    list(){
+      return run([M],'readonly',tx=>tx.objectStore(M).getAll())
+        .then(a=>(a||[]).sort((x,y)=>(y.savedAt||0)-(x.savedAt||0)));
+    },
+    get(name){ return run([F],'readonly',tx=>tx.objectStore(F).get(name)); },
+    del(name){
+      return run([F,M],'readwrite',tx=>{
+        tx.objectStore(F).delete(name);
+        tx.objectStore(M).delete(name);
+      });
+    }
+  };
+})();
+
+const LAST_KEY='quizLastFile';
+function rememberLast(name){ try{localStorage.setItem(LAST_KEY,name)}catch(_){} }
+function recallLast(){ try{return localStorage.getItem(LAST_KEY)}catch(_){return null} }
+function forgetLast(name){ try{ if(localStorage.getItem(LAST_KEY)===name) localStorage.removeItem(LAST_KEY) }catch(_){} }
+
+let savedMetas=[];
+async function refreshSaved(selectName){
+  try{ savedMetas=await Store.list(); }catch(e){ savedMetas=[]; }
+  const box=document.getElementById('savedBox'), sel=document.getElementById('savedSelect');
+  if(!savedMetas.length){ box.style.display='none'; return; }
+  box.style.display='';
+  while(sel.options.length>1) sel.remove(1);
+  savedMetas.forEach(m=>{
+    const o=document.createElement('option');
+    o.value=m.name; o.textContent='📄 '+m.name+(m.count?' ('+m.count+')':'');
+    sel.appendChild(o);
+  });
+  sel.value=(selectName!==undefined?selectName:currentName)||'';
+  if(sel.value!==((selectName!==undefined?selectName:currentName)||'')) sel.value='';
+}
+
+async function saveToDevice(name,buf,size){
+  try{
+    await Store.put(name,buf,{name,size,count:allQ.length,savedAt:Date.now()});
+    rememberLast(name);
+    await refreshSaved(name);
+    if(navigator.storage&&navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
+  }catch(e){ console.warn('Fayl qurilma xotirasiga saqlanmadi:',e); }
+}
+
+async function loadSaved(name){
+  if(!name) return;
+  setInfo(t('loading'),'');startBtn.disabled=true;
+  document.getElementById('randomBtn').disabled=true;
+  try{
+    const rec=await Store.get(name);
+    if(!rec){ await refreshSaved(''); setInfo('',''); return; }
+    document.getElementById('fileName').textContent='📄 '+name;
+    allQ=await parseDocx(rec.buf);
+    if(!applyLoadedQuestions()) return;
+    currentName=name;
+    document.getElementById('savedSelect').value=name;
+    rememberLast(name);
+    await refreshSaved(name);
+  }catch(e){ setInfo('❌ '+e.message,'err'); }
+}
+
+document.getElementById('savedSelect').addEventListener('change',e=>{
+  if(e.target.value) loadSaved(e.target.value);
+});
+document.getElementById('savedDel').addEventListener('click',async()=>{
+  const sel=document.getElementById('savedSelect'), name=sel.value;
+  if(!name) return;
+  if(!window.confirm(t('delConfirm')+'\n\n'+name)) return;
+  try{ await Store.del(name); }catch(e){ console.warn(e); }
+  forgetLast(name);
+  if(name===currentName){
+    currentName=null; allQ=[];
+    document.getElementById('fileName').textContent='';
+    setInfo('','');
+    startBtn.disabled=true;
+    document.getElementById('randomBtn').disabled=true;
+  }
+  await refreshSaved('');
+});
+
+// Sayt ochilganda: oxirgi ishlatilgan fayl avtomatik yuklanadi
+(async function initSaved(){
+  try{
+    await refreshSaved('');
+    if(!savedMetas.length) return;
+    const last=recallLast();
+    const pick=savedMetas.find(m=>m.name===last)||savedMetas[0];
+    await loadSaved(pick.name);
+  }catch(e){ console.warn(e); }
+})();
+
+// ════════════════════════════════════════════════
+//  SWIPE TO CLOSE mob-stats  (avval noto'g'ri joyda turgani uchun ishlamagan edi)
+// ════════════════════════════════════════════════
+// ════════════════════════════════════════════════
+//  SWIPE TO CLOSE mob-stats
+// ════════════════════════════════════════════════
+(function(){
+  const sheet=document.getElementById('mobStats');
+  if(!sheet) return;
+  let startY=0,currentY=0,dragging=false;
+  sheet.addEventListener('touchstart',e=>{
+    startY=e.touches[0].clientY;dragging=true;
+    sheet.style.transition='none';
+  },{passive:true});
+  sheet.addEventListener('touchmove',e=>{
+    if(!dragging)return;
+    currentY=e.touches[0].clientY;
+    const diff=currentY-startY;
+    if(diff>0) sheet.style.transform=`translateY(${diff}px)`;
+  },{passive:true});
+  sheet.addEventListener('touchend',()=>{
+    if(!dragging)return;
+    dragging=false;
+    sheet.style.transition='';
+    const diff=currentY-startY;
+    if(diff>80){
+      sheet.style.transform='';
+      closeMobStats();
+    } else {
+      sheet.style.transform='';
+    }
+  });
+})();
 </script>
 </body>
 </html>
