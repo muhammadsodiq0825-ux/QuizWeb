@@ -641,6 +641,7 @@ const I18N = {
     savedDelete:"Tanlangan faylni xotiradan öçirişh",
     delConfirm:"Bu fayl xotiradan öçirilsinmi?",
     skippedNote:"ta savolda töğri javob belgilanmagan, ötkazib yuborildi",
+    gapNote:"Faylda şu raqamli savollar yöq",
     noDoc:"❌ Bu fayl Word (.docx) hujjatiga öxşamaydi",
     tipAvatar:"Bu yerda sizning Hemisdagi rasmingiz turadi",
     tipBrand:"Bu yerda sizning yönaliş va guruhingiz raqami hamda Ism Familiyangiz turadi"
@@ -666,6 +667,7 @@ const I18N = {
     savedDelete:"Удалить выбранный файл из памяти",
     delConfirm:"Удалить этот файл из памяти?",
     skippedNote:"вопросов без отмеченного правильного ответа пропущено",
+    gapNote:"В файле нет вопросов с номерами",
     noDoc:"❌ Это не похоже на документ Word (.docx)"
   },
   en:{
@@ -689,6 +691,7 @@ const I18N = {
     savedDelete:"Remove the selected file from storage",
     delConfirm:"Remove this file from storage?",
     skippedNote:"questions had no marked correct answer and were skipped",
+    gapNote:"No questions with these numbers in the file",
     noDoc:"❌ This does not look like a Word (.docx) document"
   }
 };
@@ -1322,9 +1325,12 @@ function normLetter(l){ return CYR_MAP[l]||l.toUpperCase(); }
 
 // ── Strip correct-marker prefix from text ───────
 // Markers: # * + ✓ ✔ → at text start (before or after letter-label)
-const CORRECT_RE=/^([#*+✓✔→])\s*/;
+// Belgilar: '#', '✓', '✔', '→' har doim; '*' va '+' FAQAT keyin bo'shliq kelsa (aks holda "+2", "+Na" kabi
+// javoblar noto'g'ri "to'g'ri javob" deb olinardi — kimyo/fizikada keng tarqalgan xato manbai).
+const CORRECT_RE=/^\s*(?:[#✓✔→]|[*+](?=\s))\s*/;
+const MARK_STRIP=CORRECT_RE;
 // Answer option label: "A)" "A." "A -" "(A)" "[A]"  — optional marker before/after
-const OPT_RE=/^([#*+✓✔→]?)[\[(]?([A-Da-dА-ДА-яЁё])[\]).):\-–\s]\s*([#*+✓✔→]?)\s*(.*)/s;
+const OPT_RE=/^([#*+✓✔→]?)[\[(]?([A-Da-dА-ДА-яЁё])[\]).):\-–\s]\s*([#✓✔→]|[*+](?=\s))?\s*(.*)/s;
 
 function parseOptLine(rawText, node){
   // Strip invisible chars
@@ -1333,7 +1339,7 @@ function parseOptLine(rawText, node){
   if(!m) return null;
   const markerBefore=m[1], letter=normLetter(m[2]), markerAfter=m[3];
   const bodyRaw=m[4].trim();
-  const isCorrect=!!(markerBefore||markerAfter) || (node && (isMarkedCell(node)||isBoldRun(node)));
+  const isCorrect=!!(markerBefore||markerAfter);   // rang/qalin yozuv endi savol darajasida (resolveCorrect) hal qilinadi
   return {letter, bodyRaw, isCorrect};
 }
 
@@ -1345,16 +1351,19 @@ const Q_RE=/^(\d+)\s*[.):\-–]\s*(.+)/s;
 function buildOptDisplay(parsed, richHtml){
   // Remove prefix from rich html
   let display=richHtml
-    .replace(/^[#*+✓✔→\s]*/,'')
+    .replace(/^\s+/,'')
+    .replace(/^[#✓✔→*+]\s*(?=[\[(]?[A-Da-dА-ДА-яЁё][\]).):\-–])/,'')
     .replace(/^[\[(]?[A-Da-dА-ДА-яЁё][\]).):\-–]\s*/,'')
-    .replace(/^[#*+✓✔→\s]*/,'')
+    .replace(MARK_STRIP,'')
     .trim();
   if(!display) display=parsed.bodyRaw;
   return display||'—';
 }
 
-// ── Unique cells helper ──────────────────────────
+// ── Qator ichidagi kataklar (faqat bevosita w:tc; bir xil matnli kataklar tashlab yuborilmaydi) ──
 function uniqueCells(row){
+  const direct=Array.from(row.childNodes).filter(c=>c.nodeName==='w:tc');
+  if(direct.length) return direct;
   const seen=new Set(),out=[];
   for(const c of row.getElementsByTagName('w:tc')){
     const k=getCellText(c)+'|'+c.getElementsByTagName('w:tc').length;
@@ -1363,52 +1372,80 @@ function uniqueCells(row){
   return out;
 }
 
+// Savollar to'g'ri javobi aniqlanmagani uchun tashlab yuborilgan raqamlar (har bir parseDocx da yangilanadi)
+let PARSE_SKIPPED=[];
+
+// Raqamlash tuzatish: bir xil raqam ketma-ket ikki marta kelsa va keyingi savol raqami bir nechtaga sakrasa
+// (masalan 238, 238, 240) ikkinchisi +1 qilinadi; raqamsiz savol oldingisidan +1 oladi.
+function fixNumbers(list){
+  for(let i=0;i<list.length;i++){
+    const q=list[i], p=list[i-1], n=list[i+1];
+    if(!q.num){ if(p&&p.num) q.num=p.num+1; continue; }
+    if(p && p.num===q.num && n && n.num && n.num>q.num+1) q.num=q.num+1;
+  }
+}
+
 // ════════════════════════════════════════════════
 //  FORMAT 1: Ko'p ustunli jadval
 //  [raqam | savol matni]
-//  [A     | javob      ]  ← to'g'ri javob # yoki rang bilan
+//  [A     | javob      ]  ← to'g'ri javob # bilan (yoki rang / qalin yozuv)
+//  Variantlar TARTIB bo'yicha A, B, C, D… deb olinadi (belgisi bo'sh yoki xato bo'lsa ham ishlaydi).
+//  To'g'ri javob: avval aniq belgi (#), bo'lmasa rang/highlight, keyin matn rangi, keyin qalin —
+//  har bosqichda aynan BITTA variant topilsagina qabul qilinadi.
 // ════════════════════════════════════════════════
 function parseMultiColumnTable(tbl){
-  const questions=[];
-  let cur=null;
+  const rows=[];
   for(const row of tbl.getElementsByTagName('w:tr')){
     const cells=uniqueCells(row);
     if(cells.length<2) continue;
-    const c0=getCellText(cells[0]);
-    const c1=getCellText(cells[1]);
-    const rich1=getRichText(cells[1]);
-    const num=c0.replace(/[\u2060\u00a0\u200b\s]/g,'');
+    rows.push({cells,c0:getCellText(cells[0]).replace(/[\u2060\u00a0\u200b\s]/g,'')});
+  }
+  const blocks=[]; let cur=null;
+  for(let i=0;i<rows.length;i++){
+    const {cells,c0}=rows[i];
+    let ci=1;
+    while(ci<cells.length-1 && !getNodeText(cells[ci])) ci++;
+    const cell=cells[ci];
+    const raw=plainText(cell);
+    if(!raw) continue;
+    const rich=getRichText(cell);
 
-    // Question row: first cell is a number
-    if(/^\d+$/.test(num)){
-      cur={num:parseInt(num),text:c1,richText:rich1,options:{},order:[],correct:null};
-      questions.push(cur);
-      continue;
-    }
-
+    // Savol qatori: birinchi katakda raqam ("12", "12.", "12)")
+    const nm=c0.match(/^(\d+)[.):\-–]?$/);
+    if(nm){ cur={num:parseInt(nm[1]),raw,rich,opts:[]}; blocks.push(cur); continue; }
     if(!cur) continue;
 
-    // Answer row: first cell is A/B/C/D (or Cyrillic variant)
-    const ltr=normLetter(c0.replace(/[\u2060\u00a0\u200b\s]/g,''));
-    if(!['A','B','C','D'].includes(ltr)) continue;
-    if(cur.options[ltr]) continue;
+    // Raqami yozilmagan savol qatori: oldingi savol variantlari tugagan, birinchi katak bo'sh,
+    // keyingi qator esa yana "A" dan boshlanadi
+    const nxt=rows[i+1];
+    if(c0==='' && cur.opts.length>=2 && nxt && /^[AaАа]$/.test(nxt.c0)){
+      cur={num:null,raw,rich,opts:[]}; blocks.push(cur); continue;
+    }
 
-    let txt=c1, display=rich1, isCorrect=false;
-    // Detect correct: # in text
-    if(/^[#*+✓✔→]/.test(txt.trimStart())){ isCorrect=true; }
-    if(/^[#*+✓✔→]/.test(rich1.trimStart())){ isCorrect=true; }
-    // Detect correct: colour
-    if(!isCorrect) isCorrect=cells.some(c=>isMarkedCell(c));
-    // Detect correct: bold
-    if(!isCorrect) isCorrect=cells.some(c=>isBoldRun(c));
-    // Clean marker from display
-    display=display.replace(/^[#*+✓✔→]\s*/,'').trim()||txt.replace(/^[#*+✓✔→]\s*/,'').trim();
-
-    cur.options[ltr]=display||txt;
-    cur.order.push(ltr);
-    if(isCorrect) cur.correct=ltr;
+    // Variant qatori: belgisi A–D, bo'sh yoki bitta harf (masalan lotincha "V" xatosi)
+    const lm=c0.match(/^([#*+✓✔→])?[\[(]?([A-Za-zА-Яа-яЁё])?[\]).:]?$/);
+    if(!lm || cur.opts.length>=8) continue;
+    const mk=raw.match(CORRECT_RE);
+    const explicit=!!mk || !!lm[1];
+    const text=mk?raw.slice(mk[0].length).trim():raw;
+    const disp=rich.replace(MARK_STRIP,'').trim();
+    const marks=strictMarks(cell);
+    const m0=strictMarks(cells[0]);
+    if(m0.hl>0||m0.cellShd) marks.cellShd=true;
+    cur.opts.push({text,disp:disp||text,explicit,marks});
   }
-  return questions.filter(q=>Object.keys(q.options).length>=2 && q.correct);
+  fixNumbers(blocks);
+  const questions=[];
+  for(const b of blocks){
+    if(b.opts.length<2) continue;
+    const ci=resolveCorrect(b.opts);
+    if(ci<0){ PARSE_SKIPPED.push(b.num||0); continue; }
+    const qt=b.rich.includes('<img ')?b.rich:b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
+    const q={num:b.num,text:qt,richText:qt,options:{},order:[],correct:LETTERS[ci]};
+    b.opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.disp||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
+    questions.push(q);
+  }
+  return questions;
 }
 
 // ════════════════════════════════════════════════
@@ -1440,7 +1477,7 @@ function parseParagraphs(body){
 //  nodes: array of DOM elements (w:tc yoki w:p)
 // ════════════════════════════════════════════════
 function parseLinesFromNodes(nodes){
-  const questions=[];
+  const blocks=[];
   let cur=null;
   for(const node of nodes){
     const raw=getNodeText(node);
@@ -1451,8 +1488,8 @@ function parseLinesFromNodes(nodes){
     // Question line?
     const qm=raw.replace(/[\u2060\u00a0\u200b]/g,'').match(Q_RE);
     if(qm){
-      cur={num:parseInt(qm[1]),text:qm[2].trim(),richText:rich.replace(/^\d+\s*[.):\-–]\s*/,'').trim(),options:{},order:[],correct:null};
-      questions.push(cur);
+      cur={num:parseInt(qm[1]),text:qm[2].trim(),richText:rich.replace(/^\d+\s*[.):\-–]\s*/,'').trim(),opts:[]};
+      blocks.push(cur);
       continue;
     }
 
@@ -1463,14 +1500,21 @@ function parseLinesFromNodes(nodes){
     if(!parsed) continue;
     const {letter,isCorrect}=parsed;
     if(!['A','B','C','D'].includes(letter)) continue;
-    if(cur.options[letter]) continue; // no duplicates
+    if(cur.opts.some(o=>o.letter===letter)) continue; // no duplicates
 
-    const display=buildOptDisplay(parsed, rich);
-    cur.options[letter]=display;
-    cur.order.push(letter);
-    if(isCorrect) cur.correct=letter;
+    cur.opts.push({letter,disp:buildOptDisplay(parsed, rich),explicit:isCorrect,marks:strictMarks(node)});
   }
-  return questions.filter(q=>Object.keys(q.options).length>=2 && q.correct);
+  fixNumbers(blocks);
+  const questions=[];
+  for(const b of blocks){
+    if(b.opts.length<2) continue;
+    const ci=resolveCorrect(b.opts);
+    if(ci<0){ PARSE_SKIPPED.push(b.num||0); continue; }
+    const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:b.opts[ci].letter};
+    b.opts.forEach(o=>{ q.options[o.letter]=o.disp; q.order.push(o.letter); });
+    questions.push(q);
+  }
+  return questions;
 }
 
 // ════════════════════════════════════════════════
@@ -1573,8 +1617,12 @@ function prepItem(it){
 }
 
 function resolveCorrect(opts){
+  // 1) Aniq belgi (#, ✓, →...): aynan bitta bo'lsa — shu. Bir nechta bo'lsa — noaniq: taxmin QILMAYMIZ.
+  const ex=[]; opts.forEach((o,i)=>{ if(o.explicit) ex.push(i); });
+  if(ex.length===1) return ex[0];
+  if(ex.length>1) return -1;
+  // 2) Belgi yo'q bo'lsa — rang/highlight, matn rangi, qalin yozuv (har biri faqat bitta variantda bo'lsa)
   const levels=[
-    o=>o.explicit,
     o=>o.marks.hl>0||o.marks.cellShd,
     o=>o.marks.color>0,
     o=>o.marks.bold>0&&o.marks.bold>=o.marks.total*0.6
@@ -1698,6 +1746,7 @@ async function parseDocx(file){
 
   let allQuestions=[];
   let skippedNums=[];
+  PARSE_SKIPPED=[];
 
   // 1) Jadvallardan savollarni olish
   const tables=Array.from(xml.getElementsByTagName('w:tbl'));
@@ -1714,6 +1763,8 @@ async function parseDocx(file){
     allQuestions=parseParagraphs(body);
   }
 
+  skippedNums=PARSE_SKIPPED.slice();
+
   // 3) Harfsiz variantlar (F4: jadval, F5: paragraf).
   //    Eski formatlar (F1–F3) bilan solishtiriladi: yangi usul FAQAT eskisi hech narsa
   //    topmasa yoki aniq ko'proq (haqiqiy) savol topsagina tanlanadi. Aks holda eski natija
@@ -1729,6 +1780,7 @@ async function parseDocx(file){
 
   // 4) Raqamlash
   allQuestions.forEach((q,i)=>{ if(!q.num) q.num=i+1; });
+  skippedNums=skippedNums.filter(n=>n>0).sort((a,b)=>a-b);
   allQuestions.skippedNums=skippedNums;
   return allQuestions;
 }
@@ -1760,8 +1812,11 @@ function applyLoadedQuestions(){
   qMin=mn; qMax=Math.max(n,mx);
   let msg=`✅ ${n} ${t('found')} (${mn} – ${mx})`;
   const sk=allQ.skippedNums||[];
+  const have=new Set(nums), skSet=new Set(sk), gaps=[];
+  for(let k=mn;k<=mx;k++) if(!have.has(k)&&!skSet.has(k)) gaps.push(k);
+  if(gaps.length && gaps.length<=40) msg+=`\nℹ ${t('gapNote')}: #${gaps.join(', #')}`;
   if(sk.length){
-    msg+=`\n⚠ ${sk.length} ${t('skippedNote')}: #${sk.slice(0,10).join(', #')}${sk.length>10?'…':''}`;
+    msg+=`\n⚠ ${sk.length} ${t('skippedNote')}: #${sk.slice(0,40).join(', #')}${sk.length>40?'…':''}`;
     console.warn('To\'g\'ri javobi belgilanmagan savollar:',sk);
   }
   setInfo(msg,'ok');
