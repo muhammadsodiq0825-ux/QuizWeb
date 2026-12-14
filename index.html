@@ -433,6 +433,164 @@ body.result-mode .option-row.opt-skipped:hover{background:var(--amber-bg)}
 </style>
 </head>
 <body>
+<!-- ===== TS-GATE: röyhat + tölov + qurilma çegarasi ===== -->
+<style>
+html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
+#tsg{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:15px/1.5 'Segoe UI',Arial,sans-serif;color:#0f172a}
+.tsg-c{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:430px;box-shadow:0 20px 60px #0006;margin:auto}
+.tsg-c h2{margin:6px 0 12px;font-size:22px}
+.tsg-warn{background:#fffbeb;border:2px solid #f59e0b;color:#92400e;border-radius:12px;padding:12px 14px;font-weight:700;font-size:15.5px;text-align:center;margin-bottom:14px}
+.tsg-step{display:inline-block;background:#1d4ed8;color:#fff;border-radius:99px;padding:2px 12px;font-size:12.5px;font-weight:700}
+.tsg-tabs{display:flex;gap:6px;margin-bottom:8px}
+.tsg-tabs button{flex:1;padding:8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;cursor:pointer;font-weight:600}
+.tsg-tabs button.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.tsg-c label{display:block;font-size:13px;color:#64748b;margin:10px 0 3px}
+.tsg-c input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;box-sizing:border-box}
+.tsg-at{display:flex;align-items:center;border:1px solid #cbd5e1;border-radius:10px;padding-left:12px}
+.tsg-at input{border:0;outline:0}
+.tsg-m{min-height:20px;color:#dc2626;font-size:13.5px;margin:8px 0}
+.tsg-b{display:block;width:100%;padding:12px;border:0;border-radius:11px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none;box-sizing:border-box;margin-top:6px}
+.tsg-b.g{background:#f1f5f9;color:#0f172a;font-weight:600;font-size:14px}
+.tsg-b:disabled{opacity:.6}
+.tsg-l{background:none;border:0;color:#1d4ed8;cursor:pointer;margin-top:12px;font-size:14px}
+.tsg-ai{margin-top:6px;font-size:14px}
+.tsg-price{background:linear-gradient(135deg,#fef3c7,#fde68a);border:2px solid #f59e0b;border-radius:14px;padding:16px;text-align:center;font-size:25px;font-weight:800;color:#92400e;margin:12px 0}
+.tsg-note{font-size:17px;font-weight:700;text-align:center;margin:12px 0}
+.tsg-note a{color:#0284c7}
+.tsg-sm{font-size:13px;color:#64748b;text-align:center;margin:10px 0}
+.tsg-dev{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0}
+.tsg-dev small{display:block;color:#64748b}
+.tsg-dev button{background:#dc2626;color:#fff;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;font-weight:600}
+#tsg-chip{position:fixed;left:10px;bottom:10px;z-index:2147482000;font:13px 'Segoe UI',Arial,sans-serif}
+.tsg-cb{width:38px;height:38px;border-radius:50%;border:0;background:#1d4ed8;color:#fff;font-size:18px;cursor:pointer;box-shadow:0 2px 10px #0004;opacity:.85}
+.tsg-cm{position:absolute;bottom:46px;left:0;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;box-shadow:0 8px 30px #0003;min-width:190px;display:flex;flex-direction:column;gap:6px;color:#0f172a}
+.tsg-cm[hidden]{display:none}
+.tsg-cm span{color:#64748b}
+.tsg-cm button{padding:7px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;cursor:pointer}
+#tsg-ap-w{position:fixed;inset:0;z-index:2147483100;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px;font:14px 'Segoe UI',Arial,sans-serif;color:#0f172a}
+.tsg-pc{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column}
+.tsg-ph{display:flex;justify-content:space-between;margin-bottom:8px}
+.tsg-ph button{border:0;background:none;font-size:20px;cursor:pointer}
+.tsg-pc input{padding:8px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px}
+.tsg-ov{overflow:auto}
+.tsg-ov table{width:100%;border-collapse:collapse}
+.tsg-ov td,.tsg-ov th{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+.tsg-ov td button{margin:0 2px;padding:5px 8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;cursor:pointer}
+.tsg-ov .b{font-style:normal;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
+.b.none{background:#fee2e2;color:#b91c1c}.b.active{background:#dcfce7;color:#15803d}.b.expired{background:#fef3c7;color:#b45309}
+</style>
+<script>
+(function(){
+const APP='quiz',LABEL='Quiz Dasturi',ADMIN='ShamsiddinovMuhammadSodiq';
+const API='PASTE_WEB_APP_URL_HERE';   // <-- Apps Script "Web app" URL (…/exec)
+const SK='ts_s_'+APP;
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let did=LS.get('ts_did');if(!did){did=(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());LS.set('ts_did',did)}
+const ua=navigator.userAgent;
+const dname=(/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Brauzer')+' · '+(/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iPhone/iPad':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fd=(t,tm)=>{if(!t)return'—';const d=new Date(t),p=n=>('0'+n).slice(-2);return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+(tm?' '+p(d.getHours())+':'+p(d.getMinutes()):'')};
+const call=(a,x)=>API.indexOf('http')!==0?Promise.resolve({ok:false,msg:'Server manzili (API) hali kiritilmagan'}):
+  fetch(API,{method:'POST',body:JSON.stringify(Object.assign({a:a,app:APP,did:did},x||{}))}).then(r=>r.json()).catch(()=>({ok:false,code:'NET',msg:'Internet yöq yoki server javob bermadi'}));
+const R=document.createElement('div');R.id='tsg';document.body.appendChild(R);
+document.documentElement.classList.add('tsg-lock');
+let S={},opened=false,T=null,lastPaid=null;
+const card=h=>{R.innerHTML='<div class="tsg-c">'+h+'</div>';R.style.display='flex'};
+const ADM='<div style="text-align:center"><button class="tsg-l" id="tadm">👤 Admin</button><div class="tsg-ai" id="tai" hidden>Admin: <a href="https://t.me/'+ADMIN+'" target="_blank">@'+ADMIN+'</a></div></div>';
+const admWire=()=>{const b=R.querySelector('#tadm');if(b)b.onclick=()=>{R.querySelector('#tai').hidden=false}};
+const TG='https://t.me/'+ADMIN;
+
+function showAuth(m,msg){
+  const reg=(m||'reg')=='reg';clearInterval(T);
+  card('<div class="tsg-warn">⚠️ Bu dasturdan foydalaniş uçun röyhatdan ötib, tölov qiliş lozim</div><span class="tsg-step">1-bosqiç</span><h2>'+(reg?'Röyhatdan ötiş':'Akkountga kiriş')+'</h2>'+
+  '<div class="tsg-tabs"><button data-m="reg" class="'+(reg?'on':'')+'">Röyhatdan ötiş</button><button data-m="in" class="'+(reg?'':'on')+'">Kiriş</button></div>'+
+  '<div class="tsg-sm" style="text-align:left;margin:0 0 4px">ℹ️ Boşqa dasturimizda akkountingiz bölsa, qayta röyhatdan ötmang — şu akkount bilan «Kiriş» qiling. Tölov va qurilmalar har dastur uçun alohida.</div><label>Username</label><div class="tsg-at"><span>@</span><input id="tu" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></div>'+
+  '<label>Parol</label><input id="tp" type="password" autocomplete="'+(reg?'new-password':'current-password')+'">'+
+  (reg?'<label>Parolni takrorlang</label><input id="tp2" type="password" autocomplete="new-password">':'')+
+  '<div class="tsg-m" id="tm">'+esc(msg||'')+'</div><button class="tsg-b" id="tgo">'+(reg?'Röyhatdan ötiş':'Kiriş')+'</button>'+ADM);
+  R.querySelectorAll('.tsg-tabs button').forEach(b=>b.onclick=()=>showAuth(b.dataset.m));
+  const lu=LS.get('ts_acc');if(lu&&!reg)R.querySelector('#tu').value=lu;
+  const go=R.querySelector('#tgo'),tm=R.querySelector('#tm');
+  const doit=async()=>{const u=R.querySelector('#tu').value.trim(),p=R.querySelector('#tp').value;
+    if(reg&&p!==R.querySelector('#tp2').value){tm.textContent='Parollar bir xil emas';return}
+    go.disabled=true;tm.style.color='#64748b';tm.textContent='⏳ ...';await sign(reg?'register':'login',u,p);go.disabled=false};
+  go.onclick=doit;R.querySelectorAll('input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')doit()});admWire();
+}
+async function sign(a,u,p,rm){
+  const r=await call(a,{u:u,p:p,dn:dname,rm:rm});
+  if(r.ok){S=r;S.un=u;LS.set('ts_acc',u);LS.set(SK,JSON.stringify({u:u,t:r.tok}));lastPaid=null;route();return}
+  if(r.code==='LIMIT'){showDev(r.x||[],u,p);return}
+  showAuth(a==='register'?'reg':'in',r.msg||'Xato');
+}
+function showDev(list,u,p){
+  clearInterval(T);
+  card('<div class="tsg-warn">📱 Bitta akkountda ençok 2 ta qurilma bölişi mumkin</div><h2>Qurilmalar röyhati</h2><div class="tsg-sm" style="text-align:left">Kiriş uçun quyidagilardan birini çiqarib taşlang:</div>'+
+  list.map(d=>'<div class="tsg-dev"><div><b>'+esc(d.n||'Qurilma')+'</b><small>Oxirgi faollik: '+fd(d.t,1)+'</small></div><button data-id="'+esc(d.id)+'">Çiqarib taşlaş</button></div>').join('')+
+  '<button class="tsg-b g" id="tback">← Orqaga</button>');
+  R.querySelectorAll('.tsg-dev button').forEach(b=>b.onclick=()=>{b.disabled=true;sign('login',u,p,b.dataset.id)});
+  R.querySelector('#tback').onclick=()=>showAuth('in');
+}
+function showPay(){
+  const exp=S.until?'Muddat tugagan ('+fd(S.until)+')':'⏳ Tölov kütilmoqda';
+  card('<span class="tsg-step">2-bosqiç</span><h2>Tölov</h2><div class="tsg-sm" style="text-align:left;margin:0">Akkount: <b>@'+esc(S.u||S.un)+'</b> · '+exp+'</div>'+
+  '<div class="tsg-price">6 oy uçun 10 000 söm.</div>'+
+  '<div class="tsg-note">Tölov uçun (telegram):<br><a href="'+TG+'" target="_blank">@'+ADMIN+'</a> ga murojaat qiling.</div>'+
+  '<a class="tsg-b" href="'+TG+'" target="_blank">✈️ Telegramda yozish</a>'+
+  '<div class="tsg-sm">Karta raqamini olasiz → tölov çekini yuborasiz → admin ruxsat beradi. Bu sahifa özi yangilanadi.</div>'+
+  '<button class="tsg-b g" id="tref">🔄 Holatni tekşiriş</button><button class="tsg-b g" id="tout">Çiqiş</button>');
+  R.querySelector('#tref').onclick=chk;R.querySelector('#tout').onclick=logout;startPoll();
+}
+function chip(){
+  let c=document.getElementById('tsg-chip');if(c)c.remove();
+  c=document.createElement('div');c.id='tsg-chip';
+  c.innerHTML='<button class="tsg-cb">👤</button><div class="tsg-cm" hidden><b>@'+esc(S.u||S.un)+'</b><span>'+(S.admin?'Admin':'Muddat: '+fd(S.until)+' gaça')+'</span>'+(S.admin?'<button id="tap">🛠 Admin panel</button>':'')+'<button id="tlo">Çiqiş</button></div>';
+  document.body.appendChild(c);
+  const m=c.querySelector('.tsg-cm');c.querySelector('.tsg-cb').onclick=()=>{m.hidden=!m.hidden};
+  c.querySelector('#tlo').onclick=logout;const ap=c.querySelector('#tap');if(ap)ap.onclick=()=>{m.hidden=true;panel()};
+}
+function route(){
+  const ok=!!(S.paid||S.admin);
+  if(ok){R.style.display='none';document.documentElement.classList.remove('tsg-lock');opened=true;chip();startPoll()}
+  else{opened=false;const c=document.getElementById('tsg-chip');if(c)c.remove();document.documentElement.classList.add('tsg-lock');showPay()}
+  lastPaid=ok;
+}
+function startPoll(){clearInterval(T);T=setInterval(chk,opened?60000:15000)}
+async function chk(){
+  const r=await call('session',{u:S.un,tok:S.tok});
+  if(r.code==='SESSION'){LS.del(SK);opened=false;showAuth('in','Seans tugadi (qurilma çiqarilgan bölişi mumkin). Qayta kiring.');return}
+  if(r.ok){const was=lastPaid;Object.assign(S,r);if(was!==!!(S.paid||S.admin))route()}
+}
+async function logout(){await call('logout',{u:S.un});LS.del(SK);location.reload()}
+
+async function panel(){
+  let P=document.getElementById('tsg-ap-w');if(P)P.remove();
+  P=document.createElement('div');P.id='tsg-ap-w';
+  P.innerHTML='<div class="tsg-pc"><div class="tsg-ph"><b>🛠 Admin panel — '+esc(LABEL)+'</b><button id="px">✕</button></div><input id="pq" placeholder="Qidiruv: username"><div id="pl">⏳</div></div>';
+  document.body.appendChild(P);let L=[];
+  const nm={none:'Tölamagan',active:'Faol',expired:'Tugagan'};
+  const draw=()=>{const q=P.querySelector('#pq').value.trim().toLowerCase();
+    const rs=L.filter(x=>x.k.indexOf(q)>-1).sort((a,b)=>(a.s==='none'?0:1)-(b.s==='none'?0:1)).map(x=>'<tr><td>@'+esc(x.u)+'</td><td><i class="b '+x.s+'">'+nm[x.s]+'</i></td><td>'+fd(x.t)+'</td><td>'+x.dv+'/2</td><td><button data-a="approve" data-k="'+esc(x.k)+'">✅ Ruxsat</button><button data-a="revoke" data-k="'+esc(x.k)+'">⛔</button><button data-a="clr" data-k="'+esc(x.k)+'" title="Qurilmalarni tozalaş">📱✕</button></td></tr>').join('');
+    P.querySelector('#pl').innerHTML='<div class="tsg-ov"><table><tr><th>Username</th><th>Holat</th><th>Gaça</th><th>Qurilma</th><th></th></tr>'+(rs||'<tr><td colspan="5">Foydalanuvçi yöq</td></tr>')+'</table></div>'};
+  const load=async()=>{const r=await call('list',{u:S.un,tok:S.tok});if(r.ok){L=r.list;draw()}else P.querySelector('#pl').textContent=r.msg||'Xato'};
+  P.onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='px'){P.remove();return}
+    const a=b.dataset.a;if(!a)return;if(a==='approve'&&!confirm('@'+b.dataset.k+' ga 6 oyga ruxsat berilsinmi?'))return;
+    b.disabled=true;await call(a,{u:S.un,tok:S.tok,t:b.dataset.k});load()};
+  P.querySelector('#pq').oninput=draw;load();
+}
+(async function boot(){
+  let s=null;try{s=JSON.parse(LS.get(SK)||'null')}catch(e){}
+  if(!s||!s.t){showAuth(LS.get('ts_acc')?'in':'reg');return}
+  card('<div class="tsg-sm">⏳ Tekşirilmoqda...</div>');
+  S={un:s.u,tok:s.t};
+  const r=await call('session',{u:s.u,tok:s.t});
+  if(r.ok){Object.assign(S,r);route()}
+  else if(r.code==='NET'||r.code==='ERR'||!r.code){card('<div class="tsg-m">'+esc(r.msg||'Xato')+'</div><button class="tsg-b" onclick="location.reload()">🔄 Qayta urinish</button>')}
+  else{LS.del(SK);showAuth('in',r.code==='SESSION'?'Seans tugadi, qayta kiring':'')}
+})();
+})();
+</script>
+<!-- ===== /TS-GATE ===== -->
+
 
 <!-- ── MOBILE TOP BAR ────────────────────────────── -->
 <div class="mob-bar" id="mobBar">
