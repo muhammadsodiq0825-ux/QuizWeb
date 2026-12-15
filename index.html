@@ -493,7 +493,7 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 <script>
 (function(){
 const APP='quiz',LABEL='Quiz Dasturi',ADMIN='ShamsiddinovMuhammadSodiq';
-const API='PASTE_WEB_APP_URL_HERE';   // <-- Apps Script "Web app" URL (…/exec)
+const API='https://script.google.com/macros/s/AKfycbxQE9B1nlxRPm5CGJM6y-dlG0FnOWldUaeelTHqm4Kgj-X85qpjeWGou3wHAIagKQbFdQ/exec';   // <-- Apps Script "Web app" URL (…/exec)
 const SK='ts_s_'+APP;
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let did=LS.get('ts_did');if(!did){did=(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());LS.set('ts_did',did)}
