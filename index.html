@@ -470,10 +470,14 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 #tsg-menu button{padding:10px 12px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:9px;cursor:pointer;font:600 13.5px 'Segoe UI',Arial,sans-serif;color:#0f172a;transition:background .12s,transform .08s,box-shadow .12s,border-color .12s;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
 #tsg-menu button:hover{background:#e0e7ff;border-color:#93a5f5}
 #tsg-menu button:active{background:#c7d2fe;border-color:#6366f1;transform:scale(.95);box-shadow:inset 0 2px 6px #0003}
-#tsg-menu #tlo:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
-#tsg-menu #tlo:active{background:#fecaca;transform:scale(.95);box-shadow:inset 0 2px 6px #0003}
+#tsg-menu #tlo:hover,#tsg-menu #tdel:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
+#tsg-menu #tlo:active,#tsg-menu #tdel:active{background:#fecaca;transform:scale(.95);box-shadow:inset 0 2px 6px #0003}
+#tsg-menu #tdel{color:#b91c1c}
 #tsg-menu button:focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
 .tsg-cb:active{transform:scale(.88)}
+.tsg-cb.lab{position:absolute;top:13px;right:14px;margin:0;z-index:5}
+.tsg-pad{padding-right:64px!important}
+.tsg-b.red{background:#dc2626}
 #tsg-ap-w,#tsg-pw-w{position:fixed;inset:0;z-index:2147483100;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px;font:14px 'Segoe UI',Arial,sans-serif;color:#0f172a}
 .tsg-pc{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column}
 .tsg-ph{display:flex;justify-content:space-between;margin-bottom:8px}
@@ -489,7 +493,7 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 <script>
 (function(){
 const APP='quiz',LABEL='Quiz Dasturi',ADMIN='ShamsiddinovMuhammadSodiq';
-const API='https://script.google.com/macros/s/AKfycbxQE9B1nlxRPm5CGJM6y-dlG0FnOWldUaeelTHqm4Kgj-X85qpjeWGou3wHAIagKQbFdQ/exec';   // <-- Apps Script "Web app" URL (…/exec)
+const API='PASTE_WEB_APP_URL_HERE';   // <-- Apps Script "Web app" URL (…/exec)
 const SK='ts_s_'+APP;
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let did=LS.get('ts_did');if(!did){did=(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());LS.set('ts_did',did)}
@@ -543,13 +547,15 @@ function showPay(){
   '<div class="tsg-price">6 oy uçun 10 000 söm.</div>'+
   '<div class="tsg-note">Tölov uçun (telegram):<br><a href="'+TG+'" target="_blank">@'+ADMIN+'</a> ga murojaat qiling.</div>'+
   '<a class="tsg-b" href="'+TG+'" target="_blank">✈️ Telegramda yozish</a>'+
-  '<div class="tsg-sm">Karta raqamini olasiz → tölov çekini yuborasiz → admin ruxsat beradi. Tasdiqlangaç dastur özi oçiladi.</div>');
-  startPoll();
+  '<div class="tsg-sm">Karta raqamini olasiz → tölov çekini yuborasiz → admin ruxsat beradi. Tasdiqlangaç dastur özi oçiladi.</div>'+
+  '<button class="tsg-b g" id="tout">Hisobdan çiqiş</button>');
+  R.querySelector('#tout').onclick=logout;startPoll();
 }
 let CB=null,CM=null,PT=null;
 document.addEventListener('click',e=>{if(CM&&!CM.hidden&&!CM.contains(e.target))CM.hidden=true});
+const shut=()=>{if(CM)CM.hidden=true};window.addEventListener('resize',shut);window.addEventListener('scroll',shut,true);
 function hostFor(){
-  if(APP==='lab')return {el:document.querySelector('.topbar-right'),c:''};
+  if(APP==='lab')return {el:document.getElementById('topbar'),c:'lab'};
   const qs=document.getElementById('quiz-screen');
   if(qs&&qs.style.display==='flex'){
     const mb=document.getElementById('mobBar'),mt=document.querySelector('.mob-bar-top');
@@ -562,17 +568,17 @@ function hostFor(){
 }
 function place(){
   if(!CB)return;const h=hostFor();
-  if(h.el){if(CB.parentNode!==h.el)h.el.appendChild(CB);CB.className='tsg-cb '+h.c;CB.style.display=''}else CB.style.display='none';
+  if(h.el){if(CB.parentNode!==h.el)h.el.appendChild(CB);CB.className='tsg-cb '+h.c;CB.style.display='';if(h.c==='lab'){h.el.classList.add('tsg-pad');if(window.syncTopbarHeight)syncTopbarHeight()}}else CB.style.display='none';
 }
-function dropChip(){if(CB){CB.remove();CM.remove();CB=null;CM=null}clearInterval(PT)}
+function dropChip(){if(CB){CB.remove();CM.remove();CB=null;CM=null}clearInterval(PT);const tb=document.getElementById('topbar');if(tb&&tb.classList.contains('tsg-pad')){tb.classList.remove('tsg-pad');if(window.syncTopbarHeight)syncTopbarHeight()}}
 function chip(){
   dropChip();
   CB=document.createElement('button');CB.type='button';CB.textContent='👤';CB.title='Akkount';
   CM=document.createElement('div');CM.id='tsg-menu';CM.hidden=true;
-  CM.innerHTML='<b>@'+esc(S.u||S.un)+'</b><span>'+(S.admin?'Admin':'Muddat: '+fd(S.until)+' gaça')+'</span>'+(S.admin?'<button id="tap">🛠 Admin panel</button>':'')+'<button id="tpw">🔑 Parolni almaştiriş</button><button id="tlo">Çiqiş</button>';
+  CM.innerHTML='<b>@'+esc(S.u||S.un)+'</b><span>'+(S.admin?'Admin':'Muddat: '+fd(S.until)+' gaça')+'</span>'+(S.admin?'<button id="tap">🛠 Admin panel</button>':'')+'<button id="tpw">🔑 Parolni almaştiriş</button>'+(S.admin?'':'<button id="tdel">🗑 Akkountni öçiriş</button>')+'<button id="tlo">Çiqiş</button>';
   document.body.appendChild(CM);
-  CB.onclick=e=>{e.stopPropagation();if(!CM.hidden){CM.hidden=true;return}const r=CB.getBoundingClientRect();CM.style.top=(r.bottom+6)+'px';CM.style.right=Math.max(8,innerWidth-r.right)+'px';CM.hidden=false};
-  CM.querySelector('#tlo').onclick=logout;CM.querySelector('#tpw').onclick=()=>{CM.hidden=true;pwModal()};const ap=CM.querySelector('#tap');if(ap)ap.onclick=()=>{CM.hidden=true;panel()};
+  CB.onclick=e=>{e.stopPropagation();if(!CM.hidden){CM.hidden=true;return}CM.hidden=false;const r=CB.getBoundingClientRect(),w=CM.offsetWidth;CM.style.right='auto';CM.style.top=(r.bottom+6)+'px';CM.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px'};
+  CM.querySelector('#tlo').onclick=logout;CM.querySelector('#tpw').onclick=()=>{CM.hidden=true;pwModal()};const dl=CM.querySelector('#tdel');if(dl)dl.onclick=()=>{CM.hidden=true;delModal()};const ap=CM.querySelector('#tap');if(ap)ap.onclick=()=>{CM.hidden=true;panel()};
   place();PT=setInterval(place,500);
 }
 function route(){
@@ -592,6 +598,20 @@ async function chk(){
 }
 async function logout(){await call('logout',{u:S.un});LS.del(SK);location.reload()}
 
+function delModal(){
+  let P=document.getElementById('tsg-pw-w');if(P)P.remove();
+  P=document.createElement('div');P.id='tsg-pw-w';
+  P.innerHTML='<div class="tsg-c"><h2>🗑 Akkountni öçiriş</h2><div class="tsg-warn" style="text-align:left;font-size:14px">Diqqat! Akkount, tölov muddati (Quiz va Kalkulyator ikkalasida) va barça qurilmalar butunlay öçiriladi. Bu amalni qaytarib bölmaydi.</div><label>Tasdiqlaş uçun parolingiz</label><input id="dp" type="password" autocomplete="current-password"><div class="tsg-m" id="dm"></div><button class="tsg-b red" id="dg">Öçirib taşlaş</button><button class="tsg-b g" id="dc">Bekor qiliş</button></div>';
+  document.body.appendChild(P);
+  const m=P.querySelector('#dm'),g=P.querySelector('#dg');
+  P.querySelector('#dc').onclick=()=>P.remove();
+  g.onclick=async()=>{const p=P.querySelector('#dp').value;if(!p){m.textContent='Parolni kiriting';return}
+    if(!confirm('Akkount butunlay öçiriladi. Davom etasizmi?'))return;
+    g.disabled=true;m.style.color='#64748b';m.textContent='⏳ ...';
+    const r=await call('delacc',{u:S.un,tok:S.tok,p:p});g.disabled=false;
+    if(r.ok){LS.del(SK);LS.del('ts_acc');location.reload()}
+    else{m.style.color='#dc2626';m.textContent=r.msg||'Xato';if(r.code==='SESSION'){P.remove();chk()}}};
+}
 function pwModal(){
   let P=document.getElementById('tsg-pw-w');if(P)P.remove();
   P=document.createElement('div');P.id='tsg-pw-w';
