@@ -526,6 +526,8 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 .tsg-cb.lab{position:absolute;top:13px;right:14px;margin:0;z-index:5}
 .tsg-pad{padding-right:64px!important}
 .tsg-b.red{background:#dc2626}
+.tsg-eye{position:relative}.tsg-eye input{padding-right:46px!important}
+.tsg-eye button{position:absolute;right:4px;top:0;bottom:0;margin:auto;width:38px;height:36px;border:0;background:none;cursor:pointer;font-size:18px;padding:0}
 .tsg-c label.tsg-of{display:flex;gap:8px;align-items:flex-start;margin-top:12px;color:#0f172a;font-size:14px}
 .tsg-c .tsg-of input{width:18px;height:18px;flex:none;margin:2px 0 0;padding:0}
 .tsg-of button{border:0;background:none;padding:0;color:#1d4ed8;text-decoration:underline;cursor:pointer;font:inherit}
@@ -535,7 +537,7 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 .tsg-pc{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column}
 .tsg-ph{display:flex;justify-content:space-between;margin-bottom:8px}
 .tsg-ph button{border:0;background:none;font-size:20px;cursor:pointer}
-.tsg-pc input{padding:8px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px}
+.tsg-eye input{margin-bottom:0}.tsg-pc input{padding:8px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px}
 .tsg-ov{overflow:auto}
 .tsg-ov table{width:100%;border-collapse:collapse}
 .tsg-ov td,.tsg-ov th{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
@@ -565,6 +567,13 @@ const admWire=()=>{const b=R.querySelector('#tadm');if(b)b.onclick=()=>{R.queryS
 const TG='https://t.me/'+ADMIN;
 
 const OFV='v1';
+function eyes(){document.querySelectorAll('#tsg input[type=password],#tsg-pw-w input[type=password]').forEach(i=>{
+  if(i.dataset.eye)return;i.dataset.eye=1;
+  const w=document.createElement('div'),b=document.createElement('button');w.className='tsg-eye';b.type='button';
+  const set=on=>{i.type=on?'text':'password';b.textContent=on?'🙈':'👁';b.title=on?'Parolni yaşiriş':'Parolni körsatiş';b.setAttribute('aria-label',b.title)};
+  i.before(w);w.append(i,b);set(false);b.onclick=()=>set(i.type==='password');
+})}
+new MutationObserver(eyes).observe(document.body,{childList:true,subtree:true});
 const OFFER=[["1. Umumiy qoidalar", "Uşbu hujjat Özbekiston Respublikasi Fuqarolik kodeksining 367, 369 va 370-moddalariga muvofiq ommaviy offerta hisoblanadi. Ijroçi: Shamsiddinov Muhammad Sodiq (Telegram: @ShamsiddinovMuhammadSodiq). «Roziman» belgisini qöyib davom etgan şaxs (Foydalanuvçi) şartlarni tölıq qabul qilgan (aksept) hisoblanadi. 18 yoşga tölmagan foydalanuvçi ota-onasi yoki qonuniy vakili roziligi bilan foydalanadi."], ["2. Xizmat", "Quiz Dasturi: foydalanuvçi yuklagan Word fayli asosida test topşiriş imkonini beradi."], ["3. Fayl talablari", "Dastur xato işlamasligi uçun siz yuklayotgan Word faylida töğri javoblar xato belgilanmagan bölişi şart. Masalan: 1 ta savolda 2 ta töğri javob belgilanişi yoki umuman belgilanmasligi, baʼzi savollarning faylda yöqligi. Şuning uçun dasturda töğri javoblar böyiça muammo bölsa, bu özingiz xato fayl yuklaganingiz sababidandir! Yuklangan fayl mazmuni va uni işlatiş huquqi uçun Foydalanuvçi javobgar."], ["4. Tölov", "Narxi: 6 oy uçun 10 000 söm. Tölov Telegram orqali admin körsatgan kartaga qilinadi, çek yuborilgaç va admin tasdiqlagaç ruxsat beriladi. Narx özgarsa, avval tölangan muddatga taʼsir qilmaydi."], ["5. Pulni qaytariş", "Ruxsat berilgunga qadar tölov tölıq qaytariladi. Ruxsatdan keyin, agar Ijroçi aybi bilan dasturdan foydalanib bölmasa va nosozlik 7 kun içida tuzatilmasa, foydalanilmagan muddat uçun pul qaytariladi."], ["6. Akkount", "Bitta akkount bitta şaxs uçun, ençok 2 ta qurilmada. Login va parolni boşqalarga beriş taqiqlanadi. Akkount öçirilsa, ikkala dasturdagi (Quiz va Kalkulyator) muddat ham yöqoladi va pul qaytarilmaydi."], ["7. Mualliflik huquqi", "Dastur, uning kodi, dizayni va matnlari Ijroçiga tegişli va qonun bilan himoyalangan. Ijroçining yozma ruxsatisiz nusxalaş, tarqatiş, qayta sotiş, kodini özgartiriş, tölov yoki qurilma çegarasini çetlab ötiş taqiqlanadi."], ["8. Qoidabuzarlik", "Qoida buzilsa, Ijroçi akkountni ogohlantirişsiz bloklaşi mumkin, bu holda tölov qaytarilmaydi. Yetkazilgan zarar qonunda belgilangan tartibda undiriladi."], ["9. Şaxsiy maʼlumotlar", "Foydalanuvçi username, parol, qurilma turi va faollik vaqti xizmat körsatiş uçun qayta işlanişiga rozilik beradi. Ular qonunda nazarda tutilgan hollardan taşqari uçinçi şaxslarga berilmaydi. Offertaga rozilik qaydi (username, sana, qurilma identifikatori) akkount öçirilgandan keyin ham isbot sifatida saqlanadi."], ["10. Javobgarlik", "Ijroçi internet, qurilma, brauzer yoki uçinçi tomon xizmatlaridagi uzilişlar uçun javob bermaydi. Uşbu band qonunga köra cheklab bölmaydigan javobgarlik va isteʼmolçi huquqlarini bekor qilmaydi."], ["11. Özgartiriş va nizolar", "Offerta yangilansa, dasturda qayta tasdiqlaş söraladi. Nizolar avval muzokara yöli bilan, kelişilmasa Özbekiston Respublikasi qonunçiligiga muvofiq sudda hal qilinadi."]];
 const OFBOX='<label class="tsg-of"><input type="checkbox" id="tof"><span><button type="button" id="tofr">Ommaviy offerta</button> şartlarini öqidim va roziman</span></label>';
 function offerModal(){
