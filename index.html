@@ -564,7 +564,12 @@ let S={},opened=false,T=null,lastPaid=null;
 const card=h=>{R.innerHTML='<div class="tsg-c">'+h+'</div>';R.style.display='flex'};
 const ADM='<div style="text-align:center"><button class="tsg-l" id="tadm">👤 Admin</button><div class="tsg-ai" id="tai" hidden>Admin: <a href="https://t.me/'+ADMIN+'" target="_blank">@'+ADMIN+'</a></div></div>';
 const admWire=()=>{const b=R.querySelector('#tadm');if(b)b.onclick=()=>{R.querySelector('#tai').hidden=false}};
-const TG='https://t.me/'+ADMIN;
+const TG='https://t.me/'+ADMIN+'?text='+encodeURIComponent(
+  'Assalomu Aleykum!\n\n'+
+  'Sizning QuizWeb dasturingizga 6 oylik obunani '+
+  (Date.now()<=Date.parse('2027-01-15T23:59:59+05:00')?'10 000':'20 000')+
+  ' sömga sotib olmoqçi edim. Plastik kartangizni yuborsangiz tölovni amalga oşiraman.'
+);
 
 const OFV='v2';
 const SALE_END=Date.parse('2027-01-15T23:59:59+05:00');
