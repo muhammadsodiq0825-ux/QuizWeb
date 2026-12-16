@@ -526,6 +526,11 @@ html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
 .tsg-cb.lab{position:absolute;top:13px;right:14px;margin:0;z-index:5}
 .tsg-pad{padding-right:64px!important}
 .tsg-b.red{background:#dc2626}
+.tsg-c label.tsg-of{display:flex;gap:8px;align-items:flex-start;margin-top:12px;color:#0f172a;font-size:14px}
+.tsg-c .tsg-of input{width:18px;height:18px;flex:none;margin:2px 0 0;padding:0}
+.tsg-of button{border:0;background:none;padding:0;color:#1d4ed8;text-decoration:underline;cursor:pointer;font:inherit}
+.tsg-ofm{max-width:640px;max-height:90vh;display:flex;flex-direction:column}
+.tsg-oft{overflow:auto;min-height:0}.tsg-oft h3{font-size:15px;margin:12px 0 4px}.tsg-oft p{margin:0}
 #tsg-ap-w,#tsg-pw-w{position:fixed;inset:0;z-index:2147483100;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px;font:14px 'Segoe UI',Arial,sans-serif;color:#0f172a}
 .tsg-pc{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column}
 .tsg-ph{display:flex;justify-content:space-between;margin-bottom:8px}
@@ -559,6 +564,21 @@ const ADM='<div style="text-align:center"><button class="tsg-l" id="tadm">👤 A
 const admWire=()=>{const b=R.querySelector('#tadm');if(b)b.onclick=()=>{R.querySelector('#tai').hidden=false}};
 const TG='https://t.me/'+ADMIN;
 
+const OFV='2026-12-16',OFK=u=>'ts_of_'+APP+'_'+String(u).toLowerCase();
+const OFFER=[["1. Umumiy qoidalar", "Uşbu hujjat Özbekiston Respublikasi Fuqarolik kodeksining 367, 369 va 370-moddalariga muvofiq ommaviy offerta hisoblanadi. Ijroçi: Shamsiddinov Muhammad Sodiq (Telegram: @ShamsiddinovMuhammadSodiq). «Roziman» belgisini qöyib davom etgan şaxs (Foydalanuvçi) şartlarni tölıq qabul qilgan (aksept) hisoblanadi. 18 yoşga tölmagan foydalanuvçi ota-onasi yoki qonuniy vakili roziligi bilan foydalanadi."], ["2. Xizmat", "Quiz Dasturi: foydalanuvçi yuklagan Word fayli asosida test topşiriş imkonini beradi."], ["3. Fayl talablari", "Dastur xato işlamasligi uçun siz yuklayotgan Word faylida töğri javoblar xato belgilanmagan bölişi şart. Masalan: 1 ta savolda 2 ta töğri javob belgilanişi yoki umuman belgilanmasligi, baʼzi savollarning faylda yöqligi. Şuning uçun dasturda töğri javoblar böyiça muammo bölsa, bu özingiz xato fayl yuklaganingiz sababidandir! Yuklangan fayl mazmuni va uni işlatiş huquqi uçun Foydalanuvçi javobgar."], ["4. Tölov", "Narxi: 6 oy uçun 10 000 söm. Tölov Telegram orqali admin körsatgan kartaga qilinadi, çek yuborilgaç va admin tasdiqlagaç ruxsat beriladi. Narx özgarsa, avval tölangan muddatga taʼsir qilmaydi."], ["5. Pulni qaytariş", "Ruxsat berilgunga qadar tölov tölıq qaytariladi. Ruxsatdan keyin, agar Ijroçi aybi bilan dasturdan foydalanib bölmasa va nosozlik 7 kun içida tuzatilmasa, foydalanilmagan muddat uçun pul qaytariladi."], ["6. Akkount", "Bitta akkount bitta şaxs uçun, ençok 2 ta qurilmada. Login va parolni boşqalarga beriş taqiqlanadi. Akkount öçirilsa, ikkala dasturdagi (Quiz va Kalkulyator) muddat ham yöqoladi va pul qaytarilmaydi."], ["7. Mualliflik huquqi", "Dastur, uning kodi, dizayni va matnlari Ijroçiga tegişli va qonun bilan himoyalangan. Ijroçining yozma ruxsatisiz nusxalaş, tarqatiş, qayta sotiş, kodini özgartiriş, tölov yoki qurilma çegarasini çetlab ötiş taqiqlanadi."], ["8. Qoidabuzarlik", "Qoida buzilsa, Ijroçi akkountni ogohlantirişsiz bloklaşi mumkin, bu holda tölov qaytarilmaydi. Yetkazilgan zarar qonunda belgilangan tartibda undiriladi."], ["9. Şaxsiy maʼlumotlar", "Foydalanuvçi username, parol, qurilma turi va faollik vaqti xizmat körsatiş uçun qayta işlanişiga rozilik beradi. Ular qonunda nazarda tutilgan hollardan taşqari uçinçi şaxslarga berilmaydi."], ["10. Javobgarlik", "Ijroçi internet, qurilma, brauzer yoki uçinçi tomon xizmatlaridagi uzilişlar uçun javob bermaydi. Uşbu band qonunga köra cheklab bölmaydigan javobgarlik va isteʼmolçi huquqlarini bekor qilmaydi."], ["11. Özgartiriş va nizolar", "Offerta yangilansa, dasturda qayta tasdiqlaş söraladi. Nizolar avval muzokara yöli bilan, kelişilmasa Özbekiston Respublikasi qonunçiligiga muvofiq sudda hal qilinadi."]];
+const OFBOX='<label class="tsg-of"><input type="checkbox" id="tof"><span><button type="button" id="tofr">Ommaviy offerta</button> şartlarini öqidim va roziman</span></label>';
+function offerModal(){
+  const P=document.createElement('div');P.id='tsg-pw-w';
+  P.innerHTML='<div class="tsg-c tsg-ofm"><h2>Ommaviy offerta</h2><div class="tsg-oft">'+OFFER.map(x=>'<h3>'+x[0]+'</h3><p>'+x[1]+'</p>').join('')+'<p>Tahrir sanasi: 16.12.2026</p></div><button type="button" class="tsg-b">Yopiş</button></div>';
+  document.body.appendChild(P);P.querySelector('.tsg-b').onclick=()=>P.remove();
+}
+function showOffer(){
+  clearInterval(T);dropChip();document.documentElement.classList.add('tsg-lock');
+  card('<h2>Ommaviy offerta</h2><div class="tsg-sm">Davom etiş uçun şartlarni tasdiqlang.</div>'+OFBOX+'<div class="tsg-m" id="tm"></div><button class="tsg-b" id="tok">Davom etiş</button><button class="tsg-b g" id="tout">Hisobdan çiqiş</button>');
+  R.querySelector('#tofr').onclick=offerModal;R.querySelector('#tout').onclick=logout;
+  R.querySelector('#tok').onclick=()=>{if(!R.querySelector('#tof').checked){R.querySelector('#tm').textContent='Offertaga rozilik bildiring';return}LS.set(OFK(S.un),OFV);route()};
+}
+
 function showAuth(m,msg){
   const reg=(m||'reg')=='reg';clearInterval(T);
   card('<div class="tsg-warn">⚠️ Bu dasturdan foydalaniş uçun röyhatdan ötib, tölov qiliş lozim</div><span class="tsg-step">1-bosqiç</span><h2>'+(reg?'Röyhatdan ötiş':'Akkountga kiriş')+'</h2>'+
@@ -566,18 +586,20 @@ function showAuth(m,msg){
   '<div class="tsg-sm" style="text-align:left;margin:0 0 4px">ℹ️ Boşqa dasturimizda akkountingiz bölsa, qayta röyhatdan ötmang — şu akkount bilan «Kiriş» qiling. Tölov va qurilmalar har dastur uçun alohida.</div><label>Username</label><div class="tsg-at"><span>@</span><input id="tu" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></div>'+
   '<label>Parol</label><input id="tp" type="password" autocomplete="'+(reg?'new-password':'current-password')+'">'+
   (reg?'<label>Parolni takrorlang</label><input id="tp2" type="password" autocomplete="new-password">':'')+
-  '<div class="tsg-m" id="tm">'+esc(msg||'')+'</div><button class="tsg-b" id="tgo">'+(reg?'Röyhatdan ötiş':'Kiriş')+'</button>'+ADM);
+  (reg?OFBOX:'')+'<div class="tsg-m" id="tm">'+esc(msg||'')+'</div><button class="tsg-b" id="tgo">'+(reg?'Röyhatdan ötiş':'Kiriş')+'</button>'+ADM);
   R.querySelectorAll('.tsg-tabs button').forEach(b=>b.onclick=()=>showAuth(b.dataset.m));
   const lu=LS.get('ts_acc');if(lu&&!reg)R.querySelector('#tu').value=lu;
   const go=R.querySelector('#tgo'),tm=R.querySelector('#tm');
   const doit=async()=>{const u=R.querySelector('#tu').value.trim(),p=R.querySelector('#tp').value;
     if(reg&&p!==R.querySelector('#tp2').value){tm.textContent='Parollar bir xil emas';return}
+    if(reg&&!R.querySelector('#tof').checked){tm.textContent='Offertaga rozilik bildiring';return}
     go.disabled=true;tm.style.color='#64748b';tm.textContent='⏳ ...';await sign(reg?'register':'login',u,p);go.disabled=false};
+  if(reg)R.querySelector('#tofr').onclick=offerModal;
   go.onclick=doit;R.querySelectorAll('input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')doit()});admWire();
 }
 async function sign(a,u,p,rm){
-  const r=await call(a,{u:u,p:p,dn:dname,rm:rm});
-  if(r.ok){S=r;S.un=u;LS.set('ts_acc',u);LS.set(SK,JSON.stringify({u:u,t:r.tok}));lastPaid=null;route();return}
+  const r=await call(a,{u:u,p:p,dn:dname,rm:rm,of:a==='register'?OFV:undefined});
+  if(r.ok){if(a==='register')LS.set(OFK(u),OFV);S=r;S.un=u;LS.set('ts_acc',u);LS.set(SK,JSON.stringify({u:u,t:r.tok}));lastPaid=null;route();return}
   if(r.code==='LIMIT'){showDev(r.x||[],u,p);return}
   showAuth(a==='register'?'reg':'in',r.msg||'Xato');
 }
@@ -630,6 +652,7 @@ function chip(){
   place();PT=setInterval(place,500);
 }
 function route(){
+  if(!S.admin&&LS.get(OFK(S.un))!==OFV){lastPaid=null;showOffer();return}
   const ok=!!(S.paid||S.admin);
   if(ok){R.style.display='none';document.documentElement.classList.remove('tsg-lock');opened=true;chip();startPoll()}
   else{opened=false;dropChip();document.documentElement.classList.add('tsg-lock');showPay()}
