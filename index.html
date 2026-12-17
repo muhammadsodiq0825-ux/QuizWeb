@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Quiz Dasturi</title>
+<title>Turkistan Science | Quiz Dasturi</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%230b2a62'/%3E%3Cstop offset='1' stop-color='%231d4ed8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%237dd3fc' stroke-width='1.8' transform='rotate(-38 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%23bfdbfe' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23fbbf24'/%3E%3Ctext x='32' y='51' font-family='Arial,sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='white'%3ETS%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231d4ed8'/%3E%3Ctext x='32' y='42' font-family='Arial' font-size='27' font-weight='700' text-anchor='middle' fill='white'%3ETS%3C/text%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 /* ── TOKENS ─────────────────────────────────────── */
@@ -2837,18 +2839,84 @@ const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8
 function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
 function reset(){allQ=[];currentName=null;lockStart()}
 function report(){
-  const d=allQ.draft||[];if(!d.length)return null;
-  const cnt={};d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
-  const max=d.reduce((m,q)=>Math.max(m,q.num),0),miss=[];
-  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])miss.push(k);
+  const d=allQ.draft||[];
+  if(!d.length)return null;
+
+  const cnt={};
+  d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
+  const max=d.reduce((m,q)=>Math.max(m,q.num||0),0);
+  const missing=[];
+  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])missing.push(k);
+
+  const duplicate=Object.keys(cnt).filter(k=>cnt[k]>1).map(Number).sort((a,b)=>a-b);
   const nums=f=>d.filter(f).map(q=>q.num).sort((a,b)=>a-b);
-  const T={uz:['Tushib qolgan (o‘qilmagan) savollar','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
-    ru:['Пропущенные (не прочитанные) вопросы','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
-    en:['Missing (unread) questions','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
-  const groups=[miss,nums(q=>q.marks.length>1),nums(q=>!q.marks.length),nums(q=>q.order.length<2),Object.keys(cnt).filter(k=>cnt[k]>1).map(Number)];
-  const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
+  const noMark=nums(q=>!q.marks.length);
+  const multiMark=nums(q=>q.marks.length>1);
+  const fewOptions=nums(q=>q.order.length<2);
+
+  const T={
+    uz:{
+      title:'Xatoliklar va tekshirish kerak bo‘lgan joylar',
+      total:`Fayldan ${d.length} ta savol bloki o‘qildi. Eng katta savol raqami: ${max}.`,
+      numbering:'Raqamlanishdagi muammolar',
+      missing:'Yetishmayotgan raqamlar',
+      duplicate:'Takrorlangan raqamlar',
+      answers:'Javob belgilashdagi muammolar',
+      noMark:'To‘g‘ri javob belgilanmagan savollar',
+      multiMark:'Bir nechta to‘g‘ri javob belgilangan savollar',
+      few:'Javob variantlari 2 tadan kam savollar',
+      note:'Eslatma: yetishmayotgan yoki takrorlangan raqamlar o‘qilmagan savollar sonini bildirmaydi. «Topildi» soni hujjatdan o‘qilgan alohida savol bloklari sonidir. Raqamlarni Word faylida tekshiring.',
+      pdf:'PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.'
+    },
+    ru:{
+      title:'Ошибки и места для проверки',
+      total:`Из файла прочитано блоков вопросов: ${d.length}. Наибольший номер: ${max}.`,
+      numbering:'Проблемы нумерации',
+      missing:'Пропущенные номера',
+      duplicate:'Повторяющиеся номера',
+      answers:'Проблемы с отметкой ответов',
+      noMark:'Вопросы без отмеченного правильного ответа',
+      multiMark:'Вопросы с несколькими отмеченными правильными ответами',
+      few:'Вопросы менее чем с двумя вариантами',
+      note:'Примечание: пропущенные или повторяющиеся номера не означают, что вопросы не прочитаны. Число «Найдено» — количество отдельных блоков вопросов, прочитанных из документа. Проверьте нумерацию в Word.',
+      pdf:'При чтении PDF возможны ошибки. Для точности загрузите Word (.docx).'
+    },
+    en:{
+      title:'Errors and items to review',
+      total:`Question blocks read from the file: ${d.length}. Highest question number: ${max}.`,
+      numbering:'Numbering issues',
+      missing:'Missing numbers',
+      duplicate:'Duplicate numbers',
+      answers:'Answer-marking issues',
+      noMark:'Questions with no correct answer marked',
+      multiMark:'Questions with multiple correct answers marked',
+      few:'Questions with fewer than two options',
+      note:'Note: missing or duplicate numbers do not mean questions were unread. The “found” count is the number of separate question blocks read from the document. Check the numbering in the Word file.',
+      pdf:'PDF reading may be inaccurate. Upload a Word (.docx) file for better accuracy.'
+    }
+  }[lang]||null;
+  const L=T||{
+    title:'Xatoliklar ro‘yxati',total:`${d.length} ta savol o‘qildi.`,numbering:'Raqamlanishdagi muammolar',
+    missing:'Yetishmayotgan raqamlar',duplicate:'Takrorlangan raqamlar',answers:'Javob belgilashdagi muammolar',
+    noMark:'To‘g‘ri javob belgilanmagan',multiMark:'Bir nechta to‘g‘ri javob belgilangan',few:'Variantlari 2 tadan kam',
+    note:'Raqamdagi uzilishlar savol o‘qilmaganini anglatmaydi.',pdf:''
+  };
+  const section=(label,arr)=>arr.length?`<b>${label} (${arr.length}):</b>\n#${arr.join(', #')}\n\n`:'';
+  const dupText=duplicate.map(n=>`${n} (${cnt[n]} ta)`);
+  let body='';
+  if(missing.length||duplicate.length){
+    body+=`<b>${L.numbering}</b>\n`;
+    body+=section(L.missing,missing);
+    body+=section(L.duplicate,dupText);
+  }
+  if(noMark.length||multiMark.length||fewOptions.length){
+    body+=`<b>${L.answers}</b>\n`;
+    body+=section(L.noMark,noMark);
+    body+=section(L.multiMark,multiMark);
+    body+=section(L.few,fewOptions);
+  }
   if(!body)return null;
-  return {title:T[7],html:'<b>⚠ '+T[7]+'</b>\n\n'+body+T[5]+(/\.pdf$/i.test(currentName||'')?'\n\n'+T[6]:'')};
+  return {title:L.title,html:`<b>⚠ ${L.title}</b>\n\n${L.total}\n\n${body}${L.note}${/\.pdf$/i.test(currentName||'')&&L.pdf?'\n\n'+L.pdf:''}`};
 }
 function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
 
