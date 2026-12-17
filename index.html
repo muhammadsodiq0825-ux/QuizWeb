@@ -2068,7 +2068,7 @@ async function parseDocx(file){
   try{ zip=await JSZip.loadAsync(buf); }
   catch(e){ throw new Error(t('noDoc').replace(/^❌\s*/,'')); }
   const saved=zip.file('quiz.json');
-  if(saved){try{const d=clean(JSON.parse(await saved.async('string')));d.forEach((q,i)=>q.num=i+1);return fromDraft(d)}catch(e){console.warn(e)}}
+  if(saved){try{const d=clean(JSON.parse(await saved.async('string')));d.forEach((q,i)=>{q.sourceNum=Number(q.num)||i+1;q.num=i+1});return fromDraft(d)}catch(e){console.warn(e)}}
   const docFile=zip.file('word/document.xml');
   if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/,''));
   const xmlStr=await docFile.async('string');
@@ -2109,10 +2109,10 @@ async function parseDocx(file){
     }
   }catch(err){ console.warn('Harfsiz format tahlili xatosi:',err); }
 
-  // 4) Savollarni hujjatdagi uchrash tartibiga ko‘ra yagona ketma-ketlikda raqamlash.
-  // Eski raqamlar takrorlangan yoki orada raqamlar tushib qolgan bo‘lsa ham,
-  // test ichida 1..N tartibi saqlanadi.
-  allQuestions.forEach((q,i)=>{ q.num=i+1; });
+  // 4) Asl raqamni xatoliklar hisobotida saqlaymiz; test ichida esa 1..N ishlatamiz.
+  // Shunda test raqamlari to‘g‘ri ketadi, lekin xatoliklar jadvali DOCXdagi
+  // eski takrorlangan/tushib qolgan raqamlarni hamon ko‘rsata oladi.
+  allQuestions.forEach((q,i)=>{ q.sourceNum=Number(q.num)||i+1; q.num=i+1; });
   return fromDraft(allQuestions);
 }
 
@@ -2962,13 +2962,14 @@ function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn')
 function reset(){allQ=[];currentName=null;lockStart()}
 function report(){
   const d=allQ.draft||[];if(!d.length)return null;
-  const cnt={};d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
-  const max=d.reduce((m,q)=>Math.max(m,q.num),0),miss=[];
+  const originalNum=q=>Number(q.sourceNum)||Number(q.num)||0;
+  const cnt={};d.forEach(q=>{const n=originalNum(q);cnt[n]=(cnt[n]||0)+1});
+  const max=d.reduce((m,q)=>Math.max(m,originalNum(q)),0),miss=[];
   for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])miss.push(k);
-  const nums=f=>d.filter(f).map(q=>q.num).sort((a,b)=>a-b);
-  const T={uz:['Tushib qolgan (o‘qilmagan) savollar','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
-    ru:['Пропущенные (не прочитанные) вопросы','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
-    en:['Missing (unread) questions','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
+  const nums=f=>d.filter(f).map(originalNum).sort((a,b)=>a-b);
+  const T={uz:['Asl faylda tushib qolgan savol raqamlari','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
+    ru:['Пропущенные номера в исходном файле','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
+    en:['Missing question numbers in original file','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
   const groups=[miss,nums(q=>q.marks.length>1),nums(q=>!q.marks.length),nums(q=>q.order.length<2),Object.keys(cnt).filter(k=>cnt[k]>1).map(Number)];
   const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
   if(!body)return null;
@@ -2990,7 +2991,7 @@ handleFile=async function(file){
       fixed=await renumberDocxBuffer(originalBuf);
       if(fixed.changed && fixed.count===allQ.draft.length){
         finalBuf=fixed.buffer;
-        setInfo(`✅ ${allQ.length} ta savol aniqlandi. DOCX ichidagi raqamlar 1–${fixed.count} qilib yangilandi.`,'ok');
+        setInfo(`✅ ${allQ.length} ta savol aniqlandi. DOCX ichidagi raqamlar 1–${fixed.count} qilib yangilandi. Tuzatilgan nusxa alohida yuklab olindi; asl fayl avtomatik ustidan yozilmaydi.`,'ok');
         downloadCorrectedDocx(finalBuf,file.name);
       }else if(fixed.changed){
         console.warn('Raqamlash xavfsizlik tekshiruvi:',fixed.count,'DOCX savol qatori,',allQ.length,'parser savoli');
