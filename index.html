@@ -2135,7 +2135,7 @@ async function renumberDocxBuffer(buf){
 
   function setNumberCell(cell,num){
     const old=cellText(cell);
-    const m=old.match(/^(\\s*)\\d+([.):\\-–]?)(\\s*)$/);
+    const m=old.match(/^(\s*)\d+([.):\-–]?)(\s*)$/);
     if(!m) return false;
     const ts=textNodes(cell);
     if(!ts.length) return false;
@@ -2151,7 +2151,7 @@ async function renumberDocxBuffer(buf){
     const ts=textNodes(paragraph);
     if(!ts.length) return false;
     const full=ts.map(x=>x.textContent||'').join('');
-    const m=full.match(/^(\\s*)\\d+([.):\\-–]\\s*)/);
+    const m=full.match(/^(\s*)\d+([.):\-–]\s*)/);
     if(!m) return false;
     const prefix=m[0], replacement=m[1]+num+m[2];
     if(full.slice(0,prefix.length)!==replacement) changed=true;
