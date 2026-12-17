@@ -3,9 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Turkistan Science | Quiz Dasturi</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%230b2a62'/%3E%3Cstop offset='1' stop-color='%231d4ed8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%237dd3fc' stroke-width='1.8' transform='rotate(-38 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%23bfdbfe' stroke-width='1.5' transform='rotate(38 32 32)'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23fbbf24'/%3E%3Ctext x='32' y='51' font-family='Arial,sans-serif' font-size='13' font-weight='700' text-anchor='middle' fill='white'%3ETS%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231d4ed8'/%3E%3Ctext x='32' y='42' font-family='Arial' font-size='27' font-weight='700' text-anchor='middle' fill='white'%3ETS%3C/text%3E%3C/svg%3E">
+<title>Quiz Dasturi</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 /* ── TOKENS ─────────────────────────────────────── */
@@ -2070,7 +2068,7 @@ async function parseDocx(file){
   try{ zip=await JSZip.loadAsync(buf); }
   catch(e){ throw new Error(t('noDoc').replace(/^❌\s*/,'')); }
   const saved=zip.file('quiz.json');
-  if(saved){try{return fromDraft(clean(JSON.parse(await saved.async('string'))))}catch(e){console.warn(e)}}
+  if(saved){try{const d=clean(JSON.parse(await saved.async('string')));d.forEach((q,i)=>q.num=i+1);return fromDraft(d)}catch(e){console.warn(e)}}
   const docFile=zip.file('word/document.xml');
   if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/,''));
   const xmlStr=await docFile.async('string');
@@ -2111,9 +2109,117 @@ async function parseDocx(file){
     }
   }catch(err){ console.warn('Harfsiz format tahlili xatosi:',err); }
 
-  // 4) Raqamlash
-  allQuestions.forEach((q,i)=>{ if(!q.num) q.num=i+1; });
+  // 4) Savollarni hujjatdagi uchrash tartibiga ko‘ra yagona ketma-ketlikda raqamlash.
+  // Eski raqamlar takrorlangan yoki orada raqamlar tushib qolgan bo‘lsa ham,
+  // test ichida 1..N tartibi saqlanadi.
+  allQuestions.forEach((q,i)=>{ q.num=i+1; });
   return fromDraft(allQuestions);
+}
+
+// DOCX ichidagi savol raqamlarini ham 1..N qilib yangilaydi.
+// Ko‘p ustunli jadvalda raqam birinchi katakda; bir ustunli formatda
+// savol satrining boshida bo‘ladi. Javoblar va ularning formatiga tegmaydi.
+async function renumberDocxBuffer(buf){
+  const zip=await JSZip.loadAsync(buf);
+  const docFile=zip.file('word/document.xml');
+  if(!docFile) throw new Error(t('noDoc').replace(/^❌\\s*/, ''));
+  const xmlText=await docFile.async('string');
+  const xml=new DOMParser().parseFromString(xmlText,'application/xml');
+  if(xml.getElementsByTagName('parsererror').length) throw new Error('DOCX XML o‘qilmadi');
+  const body=xml.getElementsByTagName('w:body')[0]||xml;
+  let index=0,changed=false;
+
+  const direct=(node,name)=>Array.from(node.childNodes||[]).filter(x=>x.nodeType===1&&x.nodeName===name);
+  const textNodes=node=>Array.from(node.getElementsByTagName('w:t'));
+  const cellText=cell=>textNodes(cell).map(x=>x.textContent||'').join('');
+
+  function setNumberCell(cell,num){
+    const old=cellText(cell);
+    const m=old.match(/^(\\s*)\\d+([.):\\-–]?)(\\s*)$/);
+    if(!m) return false;
+    const ts=textNodes(cell);
+    if(!ts.length) return false;
+    const replacement=m[1]+num+m[2]+m[3];
+    if(old!==replacement) changed=true;
+    ts[0].textContent=replacement;
+    for(let i=1;i<ts.length;i++) ts[i].textContent='';
+    index++;
+    return true;
+  }
+
+  function setNumberPrefix(paragraph,num){
+    const ts=textNodes(paragraph);
+    if(!ts.length) return false;
+    const full=ts.map(x=>x.textContent||'').join('');
+    const m=full.match(/^(\\s*)\\d+([.):\\-–]\\s*)/);
+    if(!m) return false;
+    const prefix=m[0], replacement=m[1]+num+m[2];
+    if(full.slice(0,prefix.length)!==replacement) changed=true;
+    let remaining=prefix.length;
+    for(let i=0;i<ts.length;i++){
+      const value=ts[i].textContent||'';
+      if(i===0){
+        const take=Math.min(remaining,value.length);
+        ts[i].textContent=replacement+value.slice(take);
+        remaining-=take;
+      }else if(remaining>0){
+        const take=Math.min(remaining,value.length);
+        ts[i].textContent=value.slice(take);
+        remaining-=take;
+      }
+    }
+    index++;
+    return true;
+  }
+
+  function visit(node){
+    for(const child of Array.from(node.childNodes||[])){
+      if(child.nodeType!==1) continue;
+      if(child.nodeName==='w:tbl'){
+        for(const row of direct(child,'w:tr')){
+          const cells=direct(row,'w:tc');
+          if(cells.length>=2 && setNumberCell(cells[0],index+1)) continue;
+          if(cells.length===1){
+            const walkCell=n=>{
+              for(const c of Array.from(n.childNodes||[])){
+                if(c.nodeType!==1) continue;
+                if(c.nodeName==='w:p') setNumberPrefix(c,index+1);
+                else if(c.nodeName!=='w:tbl') walkCell(c);
+              }
+            };
+            walkCell(cells[0]);
+          }else{
+            // Ko‘p ustunli jadvalning javob kataklarini savol sarlavhasi deb
+            // qayta talqin qilmaymiz. Shu tariqa javob matnidagi raqamlar sanalmaydi.
+            // Ichma-ich jadvallar bu formatda alohida parser orqali ishlanadi.
+          }
+        }
+      }else if(child.nodeName==='w:p'){
+        setNumberPrefix(child,index+1);
+      }else{
+        visit(child);
+      }
+    }
+  }
+  visit(body);
+
+  if(!index||!changed) return {buffer:buf,count:index,changed:false};
+  const serialized=new XMLSerializer().serializeToString(xml);
+  zip.file('word/document.xml',serialized);
+  const out=await zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
+  return {buffer:out,count:index,changed:true};
+}
+
+function downloadCorrectedDocx(buffer,name){
+  const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=(name||'savollar.docx').replace(/\\.docx$/i,'')+'_raqamlangan.docx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
 // ════════════════════════════════════════════════
@@ -2157,11 +2263,21 @@ async function handleFile(file){
   setInfo(t('loading'),'');startBtn.disabled=true;
   document.getElementById('randomBtn').disabled=true;
   try{
-    const buf=await file.arrayBuffer();
-    allQ=await parseDocx(buf);
+    const originalBuf=await file.arrayBuffer();
+    allQ=await parseDocx(originalBuf);
     if(!applyLoadedQuestions()) return;
     currentName=file.name;
-    saveToDevice(file.name,buf,file.size);
+
+    // Fayldagi raqamlar 1..N ketma-ketligiga keltiriladi.
+    // DOCX tuzilmasidagi savol sarlavhalari ham yangilanib, shu nom bilan
+    // qurilma xotirasidagi nusxa almashtiriladi.
+    const fixed=await renumberDocxBuffer(originalBuf);
+    const finalBuf=fixed.changed?fixed.buffer:originalBuf;
+    await saveToDevice(file.name,finalBuf,finalBuf.byteLength);
+    if(fixed.changed){
+      setInfo(`✅ ${allQ.length} ta savol topildi. Raqamlar 1–${fixed.count} qilib tartiblandi; yangilangan DOCX yuklab olinmoqda.`,'ok');
+      downloadCorrectedDocx(finalBuf,file.name);
+    }
   }catch(e){setInfo('❌ '+e.message,'err')}
 }
 function setInfo(msg,cls){loadInfo.textContent=msg;loadInfo.className='load-info'+(cls?' '+cls:'')}
@@ -2561,6 +2677,12 @@ async function loadSaved(name){
     allQ=await parseDocx(rec.buf);
     if(!applyLoadedQuestions()) return;
     currentName=name;
+    const fixed=await renumberDocxBuffer(rec.buf);
+    if(fixed.changed){
+      await saveToDevice(name,fixed.buffer,fixed.buffer.byteLength);
+      downloadCorrectedDocx(fixed.buffer,name);
+      setInfo(`✅ ${allQ.length} ta savol. Saqlangan fayl raqamlari 1–${fixed.count} qilib yangilandi.`,'ok');
+    }
     document.getElementById('savedSelect').value=name;
     rememberLast(name);
     await refreshSaved(name);
@@ -2839,84 +2961,18 @@ const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8
 function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
 function reset(){allQ=[];currentName=null;lockStart()}
 function report(){
-  const d=allQ.draft||[];
-  if(!d.length)return null;
-
-  const cnt={};
-  d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
-  const max=d.reduce((m,q)=>Math.max(m,q.num||0),0);
-  const missing=[];
-  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])missing.push(k);
-
-  const duplicate=Object.keys(cnt).filter(k=>cnt[k]>1).map(Number).sort((a,b)=>a-b);
+  const d=allQ.draft||[];if(!d.length)return null;
+  const cnt={};d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
+  const max=d.reduce((m,q)=>Math.max(m,q.num),0),miss=[];
+  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])miss.push(k);
   const nums=f=>d.filter(f).map(q=>q.num).sort((a,b)=>a-b);
-  const noMark=nums(q=>!q.marks.length);
-  const multiMark=nums(q=>q.marks.length>1);
-  const fewOptions=nums(q=>q.order.length<2);
-
-  const T={
-    uz:{
-      title:'Xatoliklar va tekshirish kerak bo‘lgan joylar',
-      total:`Fayldan ${d.length} ta savol bloki o‘qildi. Eng katta savol raqami: ${max}.`,
-      numbering:'Raqamlanishdagi muammolar',
-      missing:'Yetishmayotgan raqamlar',
-      duplicate:'Takrorlangan raqamlar',
-      answers:'Javob belgilashdagi muammolar',
-      noMark:'To‘g‘ri javob belgilanmagan savollar',
-      multiMark:'Bir nechta to‘g‘ri javob belgilangan savollar',
-      few:'Javob variantlari 2 tadan kam savollar',
-      note:'Eslatma: yetishmayotgan yoki takrorlangan raqamlar o‘qilmagan savollar sonini bildirmaydi. «Topildi» soni hujjatdan o‘qilgan alohida savol bloklari sonidir. Raqamlarni Word faylida tekshiring.',
-      pdf:'PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.'
-    },
-    ru:{
-      title:'Ошибки и места для проверки',
-      total:`Из файла прочитано блоков вопросов: ${d.length}. Наибольший номер: ${max}.`,
-      numbering:'Проблемы нумерации',
-      missing:'Пропущенные номера',
-      duplicate:'Повторяющиеся номера',
-      answers:'Проблемы с отметкой ответов',
-      noMark:'Вопросы без отмеченного правильного ответа',
-      multiMark:'Вопросы с несколькими отмеченными правильными ответами',
-      few:'Вопросы менее чем с двумя вариантами',
-      note:'Примечание: пропущенные или повторяющиеся номера не означают, что вопросы не прочитаны. Число «Найдено» — количество отдельных блоков вопросов, прочитанных из документа. Проверьте нумерацию в Word.',
-      pdf:'При чтении PDF возможны ошибки. Для точности загрузите Word (.docx).'
-    },
-    en:{
-      title:'Errors and items to review',
-      total:`Question blocks read from the file: ${d.length}. Highest question number: ${max}.`,
-      numbering:'Numbering issues',
-      missing:'Missing numbers',
-      duplicate:'Duplicate numbers',
-      answers:'Answer-marking issues',
-      noMark:'Questions with no correct answer marked',
-      multiMark:'Questions with multiple correct answers marked',
-      few:'Questions with fewer than two options',
-      note:'Note: missing or duplicate numbers do not mean questions were unread. The “found” count is the number of separate question blocks read from the document. Check the numbering in the Word file.',
-      pdf:'PDF reading may be inaccurate. Upload a Word (.docx) file for better accuracy.'
-    }
-  }[lang]||null;
-  const L=T||{
-    title:'Xatoliklar ro‘yxati',total:`${d.length} ta savol o‘qildi.`,numbering:'Raqamlanishdagi muammolar',
-    missing:'Yetishmayotgan raqamlar',duplicate:'Takrorlangan raqamlar',answers:'Javob belgilashdagi muammolar',
-    noMark:'To‘g‘ri javob belgilanmagan',multiMark:'Bir nechta to‘g‘ri javob belgilangan',few:'Variantlari 2 tadan kam',
-    note:'Raqamdagi uzilishlar savol o‘qilmaganini anglatmaydi.',pdf:''
-  };
-  const section=(label,arr)=>arr.length?`<b>${label} (${arr.length}):</b>\n#${arr.join(', #')}\n\n`:'';
-  const dupText=duplicate.map(n=>`${n} (${cnt[n]} ta)`);
-  let body='';
-  if(missing.length||duplicate.length){
-    body+=`<b>${L.numbering}</b>\n`;
-    body+=section(L.missing,missing);
-    body+=section(L.duplicate,dupText);
-  }
-  if(noMark.length||multiMark.length||fewOptions.length){
-    body+=`<b>${L.answers}</b>\n`;
-    body+=section(L.noMark,noMark);
-    body+=section(L.multiMark,multiMark);
-    body+=section(L.few,fewOptions);
-  }
+  const T={uz:['Tushib qolgan (o‘qilmagan) savollar','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
+    ru:['Пропущенные (не прочитанные) вопросы','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
+    en:['Missing (unread) questions','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
+  const groups=[miss,nums(q=>q.marks.length>1),nums(q=>!q.marks.length),nums(q=>q.order.length<2),Object.keys(cnt).filter(k=>cnt[k]>1).map(Number)];
+  const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
   if(!body)return null;
-  return {title:L.title,html:`<b>⚠ ${L.title}</b>\n\n${L.total}\n\n${body}${L.note}${/\.pdf$/i.test(currentName||'')&&L.pdf?'\n\n'+L.pdf:''}`};
+  return {title:T[7],html:'<b>⚠ '+T[7]+'</b>\n\n'+body+T[5]+(/\.pdf$/i.test(currentName||'')?'\n\n'+T[6]:'')};
 }
 function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
 
@@ -2925,12 +2981,23 @@ handleFile=async function(file){
   document.getElementById('fileName').textContent='📄 '+file.name;
   reset();setInfo(t('loading'),'');
   try{
-    const buf=await file.arrayBuffer();
-    allQ=await parseFile(file.name,buf);
+    const originalBuf=await file.arrayBuffer();
+    allQ=await parseFile(file.name,originalBuf);
     currentName=file.name;
-    applyLoadedQuestions();
-    if(!allQ.draft.length)return;
-    await saveToDevice(file.name,buf,file.size);
+    if(!applyLoadedQuestions())return;
+    let finalBuf=originalBuf, fixed=null;
+    if(/\.docx$/i.test(file.name)){
+      fixed=await renumberDocxBuffer(originalBuf);
+      if(fixed.changed && fixed.count===allQ.draft.length){
+        finalBuf=fixed.buffer;
+        setInfo(`✅ ${allQ.length} ta savol aniqlandi. DOCX ichidagi raqamlar 1–${fixed.count} qilib yangilandi.`,'ok');
+        downloadCorrectedDocx(finalBuf,file.name);
+      }else if(fixed.changed){
+        console.warn('Raqamlash xavfsizlik tekshiruvi:',fixed.count,'DOCX savol qatori,',allQ.length,'parser savoli');
+        setInfo(`⚠ ${allQ.length} ta savol topildi, ammo DOCXdagi ${fixed.count} ta raqamlangan qator bilan mos kelmadi. Asl fayl o‘zgartirilmadi.`,'err');
+      }
+    }
+    await saveToDevice(file.name,finalBuf,finalBuf.byteLength);
     showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
@@ -2942,7 +3009,17 @@ loadSaved=async function(name){
     if(!rec){await refreshSaved('');setInfo('','');return}
     document.getElementById('fileName').textContent='📄 '+name;
     allQ=await parseFile(name,rec.buf);
-    currentName=name;applyLoadedQuestions();rememberLast(name);await refreshSaved(name);
+    if(!applyLoadedQuestions())return;
+    currentName=name;
+    if(/\.docx$/i.test(name)){
+      const fixed=await renumberDocxBuffer(rec.buf);
+      if(fixed.changed && fixed.count===allQ.draft.length){
+        await saveToDevice(name,fixed.buffer,fixed.buffer.byteLength);
+        downloadCorrectedDocx(fixed.buffer,name);
+        setInfo(`✅ ${allQ.length} ta savol. Saqlangan DOCX raqamlari 1–${fixed.count} qilib yangilandi.`,'ok');
+      }
+    }
+    rememberLast(name);await refreshSaved(name);
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
 (function(){
