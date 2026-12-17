@@ -1703,6 +1703,8 @@ function uniqueCells(row){
 
 // Savollar to'g'ri javobi aniqlanmagani uchun tashlab yuborilgan raqamlar (har bir parseDocx da yangilanadi)
 let PARSE_SKIPPED=[];
+// savol obyekti -> Word ichida uning raqami turgan element (qayta raqamlash uchun)
+const NUM_EL=new WeakMap();
 
 // Raqamlash tuzatish: bir xil raqam ketma-ket ikki marta kelsa va keyingi savol raqami bir nechtaga sakrasa
 // (masalan 238, 238, 240) ikkinchisi +1 qilinadi; raqamsiz savol oldingisidan +1 oladi.
@@ -1741,14 +1743,14 @@ function parseMultiColumnTable(tbl){
 
     // Savol qatori: birinchi katakda raqam ("12", "12.", "12)")
     const nm=c0.match(/^(\d+)[.):\-–]?$/);
-    if(nm){ cur={num:parseInt(nm[1]),raw,rich,opts:[]}; blocks.push(cur); continue; }
+    if(nm){ cur={num:parseInt(nm[1]),el:cells[0],raw,rich,opts:[]}; blocks.push(cur); continue; }
     if(!cur) continue;
 
     // Raqami yozilmagan savol qatori: oldingi savol variantlari tugagan, birinchi katak bo'sh,
     // keyingi qator esa yana "A" dan boshlanadi
     const nxt=rows[i+1];
     if(c0==='' && cur.opts.length>=2 && nxt && /^[AaАа]$/.test(nxt.c0)){
-      cur={num:null,raw,rich,opts:[]}; blocks.push(cur); continue;
+      cur={num:null,el:cells[0],raw,rich,opts:[]}; blocks.push(cur); continue;
     }
 
     // Variant qatori: belgisi A–D, bo'sh yoki bitta harf (masalan lotincha "V" xatosi)
@@ -1772,6 +1774,7 @@ function parseMultiColumnTable(tbl){
     const qt=b.rich.includes('<img ')?b.rich:b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
     const q={num:b.num,text:qt,richText:qt,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(b.opts,ci,LETTERS)};
     b.opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.disp||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
+    NUM_EL.set(q,b.el);
     questions.push(q);
   }
   return questions;
@@ -1817,7 +1820,7 @@ function parseLinesFromNodes(nodes){
     // Question line?
     const qm=raw.replace(/[\u2060\u00a0\u200b]/g,'').match(Q_RE);
     if(qm){
-      cur={num:parseInt(qm[1]),text:qm[2].trim(),richText:rich.replace(/^\d+\s*[.):\-–]\s*/,'').trim(),opts:[]};
+      cur={num:parseInt(qm[1]),el:node,text:qm[2].trim(),richText:rich.replace(/^\d+\s*[.):\-–]\s*/,'').trim(),opts:[]};
       blocks.push(cur);
       continue;
     }
@@ -1841,6 +1844,7 @@ function parseLinesFromNodes(nodes){
     
     const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:ci<0?'':b.opts[ci].letter,...qMeta(b.opts,ci,b.opts.map(o=>o.letter))};
     b.opts.forEach(o=>{ q.options[o.letter]=o.disp; q.order.push(o.letter); });
+    NUM_EL.set(q,b.el);
     questions.push(q);
   }
   return questions;
@@ -1980,7 +1984,7 @@ function unlabeledItemsFromTable(tbl){
     for(let i=1;i<cells.length;i++){const tx=plainText(cells[i]); if(tx){tc=cells[i];raw=tx;break;}}
     if(!tc) continue;
     const nm=c0.match(/^(\d+)[.):\-–]?$/);
-    if(nm) items.push({kind:'q',num:parseInt(nm[1]),raw,node:tc});
+    if(nm) items.push({kind:'q',num:parseInt(nm[1]),raw,node:tc,numEl:cells[0]});
     else items.push({kind:'o',raw,node:tc,c0Marker:/^[#*+✓✔→]$/.test(c0)});
   }
   return items;
@@ -2022,7 +2026,7 @@ function buildUnlabeled(items){
   classifyLines(items);
   const blocks=[]; let cur=null;
   for(const it of items){
-    if(it.kind==='q'){ prepItem(it); cur={num:it.num,raw:it.raw,head:it,opts:[]}; blocks.push(cur); }
+    if(it.kind==='q'){ prepItem(it); cur={num:it.num,el:it.numEl||it.node,raw:it.raw,head:it,opts:[]}; blocks.push(cur); }
     else if(it.kind==='o'&&cur){ cur.opts.push(prepItem(it)); }
   }
   repairOrphans(blocks);
@@ -2035,6 +2039,7 @@ function buildUnlabeled(items){
     const text=b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
     const q={num:b.num,text,richText:text,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(opts,ci,LETTERS)};
     opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.text||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
+    NUM_EL.set(q,b.el);
     questions.push(q);
   }
   return {questions,skipped};
@@ -2062,7 +2067,7 @@ function parseUnlabeledParagraphs(body){
 // ════════════════════════════════════════════════
 //  MAIN parseDocx — barcha formatlarni avtomatik aniqlaydi
 // ════════════════════════════════════════════════
-async function parseDocx(file){
+async function parseDocx(file,ctx){
   const buf=(Object.prototype.toString.call(file)==='[object ArrayBuffer]')?file:await file.arrayBuffer();
   let zip;
   try{ zip=await JSZip.loadAsync(buf); }
@@ -2074,6 +2079,7 @@ async function parseDocx(file){
   const xmlStr=await docFile.async('string');
   const xml=new DOMParser().parseFromString(xmlStr,'application/xml');
   const body=xml.getElementsByTagName('w:body')[0]||xml;
+  if(ctx){ctx.zip=zip;ctx.xml=xml}
 
   let allQuestions=[];
   let skippedNums=[];
@@ -2116,98 +2122,50 @@ async function parseDocx(file){
   return fromDraft(allQuestions);
 }
 
-// DOCX ichidagi savol raqamlarini ham 1..N qilib yangilaydi.
-// Ko‘p ustunli jadvalda raqam birinchi katakda; bir ustunli formatda
-// savol satrining boshida bo‘ladi. Javoblar va ularning formatiga tegmaydi.
+// DOCX ichidagi savol raqamlarini 1..N qilib yangilaydi. Savollarni parserning
+// o'zi topadi, shuning uchun o'qilgan va raqamlangan savollar soni doim bir xil.
+function setQuestionNumber(el,num){
+  const ts=Array.from(el.getElementsByTagName('w:t'));
+  const full=ts.map(x=>x.textContent||'').join('');
+  const blank=/^[\s\u00a0\u200b\u2060]*$/.test(full);
+  if(blank){ // raqami yozilmagan katak
+    const p=el.nodeName==='w:p'?el:el.getElementsByTagName('w:p')[0];
+    if(!p) return false;
+    const doc=el.ownerDocument, ns=p.namespaceURI;
+    const r=doc.createElementNS(ns,'w:r'), tx=doc.createElementNS(ns,'w:t');
+    tx.textContent=String(num); r.appendChild(tx); p.appendChild(r);
+    return true;
+  }
+  const m=full.match(/^([\s\u00a0\u200b\u2060]*)(\d+)/);
+  if(!m||m[2]===String(num)) return false;
+  const start=m[1].length, end=start+m[2].length;
+  let pos=0, put=false;
+  for(const node of ts){
+    const v=node.textContent||'', from=pos, to=pos+v.length; pos=to;
+    if(to<=start||from>=end) continue;
+    node.textContent=v.slice(0,Math.max(0,start-from))+(put?'':num)+v.slice(Math.max(0,end-from));
+    put=true;
+  }
+  return put;
+}
+
 async function renumberDocxBuffer(buf){
-  const zip=await JSZip.loadAsync(buf);
-  const docFile=zip.file('word/document.xml');
-  if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/, ''));
-  const xmlText=await docFile.async('string');
-  const xml=new DOMParser().parseFromString(xmlText,'application/xml');
-  if(xml.getElementsByTagName('parsererror').length) throw new Error('DOCX XML o‘qilmadi');
-  const body=xml.getElementsByTagName('w:body')[0]||xml;
-  let index=0,changed=false;
-
-  const direct=(node,name)=>Array.from(node.childNodes||[]).filter(x=>x.nodeType===1&&x.nodeName===name);
-  const textNodes=node=>Array.from(node.getElementsByTagName('w:t'));
-  const cellText=cell=>textNodes(cell).map(x=>x.textContent||'').join('');
-
-  function setNumberCell(cell,num){
-    const old=cellText(cell);
-    const m=old.match(/^(\s*)\d+([.):\-–]?)(\s*)$/);
-    if(!m) return false;
-    const ts=textNodes(cell);
-    if(!ts.length) return false;
-    const replacement=m[1]+num+m[2]+m[3];
-    if(old!==replacement) changed=true;
-    ts[0].textContent=replacement;
-    for(let i=1;i<ts.length;i++) ts[i].textContent='';
-    index++;
-    return true;
+  const ctx={};
+  const parsed=await parseDocx(buf,ctx);
+  const draft=parsed.draft||[];
+  let changed=false, zip=ctx.zip;
+  if(!ctx.xml){ // dastur saqlagan quiz.json li fayl
+    zip=await JSZip.loadAsync(buf);
+    const d=JSON.parse(await zip.file('quiz.json').async('string'));
+    d.forEach((q,i)=>{if(q.num!==i+1){q.num=i+1;changed=true}});
+    if(changed) zip.file('quiz.json',JSON.stringify(d));
+  }else{
+    draft.forEach((q,i)=>{const el=NUM_EL.get(q);if(el&&setQuestionNumber(el,i+1))changed=true});
+    if(changed) zip.file('word/document.xml',new XMLSerializer().serializeToString(ctx.xml));
   }
-
-  function setNumberPrefix(paragraph,num){
-    const ts=textNodes(paragraph);
-    if(!ts.length) return false;
-    const full=ts.map(x=>x.textContent||'').join('');
-    const m=full.match(/^(\s*)\d+([.):\-–]\s*)/);
-    if(!m) return false;
-    const prefix=m[0], replacement=m[1]+num+m[2];
-    if(full.slice(0,prefix.length)!==replacement) changed=true;
-    let remaining=prefix.length;
-    for(let i=0;i<ts.length;i++){
-      const value=ts[i].textContent||'';
-      if(i===0){
-        const take=Math.min(remaining,value.length);
-        ts[i].textContent=replacement+value.slice(take);
-        remaining-=take;
-      }else if(remaining>0){
-        const take=Math.min(remaining,value.length);
-        ts[i].textContent=value.slice(take);
-        remaining-=take;
-      }
-    }
-    index++;
-    return true;
-  }
-
-  function visit(node){
-    for(const child of Array.from(node.childNodes||[])){
-      if(child.nodeType!==1) continue;
-      if(child.nodeName==='w:tbl'){
-        for(const row of direct(child,'w:tr')){
-          const cells=direct(row,'w:tc');
-          if(cells.length>=2 && setNumberCell(cells[0],index+1)) continue;
-          if(cells.length===1){
-            const walkCell=n=>{
-              for(const c of Array.from(n.childNodes||[])){
-                if(c.nodeType!==1) continue;
-                if(c.nodeName==='w:p') setNumberPrefix(c,index+1);
-                else if(c.nodeName!=='w:tbl') walkCell(c);
-              }
-            };
-            walkCell(cells[0]);
-          }else{
-            // Ko‘p ustunli jadvalning javob kataklarini savol sarlavhasi deb
-            // qayta talqin qilmaymiz. Shu tariqa javob matnidagi raqamlar sanalmaydi.
-            // Ichma-ich jadvallar bu formatda alohida parser orqali ishlanadi.
-          }
-        }
-      }else if(child.nodeName==='w:p'){
-        setNumberPrefix(child,index+1);
-      }else{
-        visit(child);
-      }
-    }
-  }
-  visit(body);
-
-  if(!index||!changed) return {buffer:buf,count:index,changed:false};
-  const serialized=new XMLSerializer().serializeToString(xml);
-  zip.file('word/document.xml',serialized);
+  if(!changed) return {buffer:buf,count:draft.length,changed:false};
   const out=await zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
-  return {buffer:out,count:index,changed:true};
+  return {buffer:out,count:draft.length,changed:true};
 }
 
 // Cloudflare Worker /send endpoint. Deploy Worker.js and paste its public URL here.
@@ -2243,6 +2201,10 @@ async function sendCorrectedToBot(btn,box){
   const label=btn?btn.textContent:'';
   if(btn){btn.disabled=true;btn.textContent='Yuborilmoqda…'}
   say('⏳ Fayl bot chatiga yuborilmoqda…');
+  // Botda /start bosmagan foydalanuvchidan xabar yuborishga ruxsat so'raymiz
+  if(w.requestWriteAccess&&w.isVersionAtLeast&&w.isVersionAtLeast('6.9')&&!(w.initDataUnsafe&&w.initDataUnsafe.user&&w.initDataUnsafe.user.allows_write_to_pm)){
+    await new Promise(res=>{try{w.requestWriteAccess(()=>res());setTimeout(res,15000)}catch(_){res()}});
+  }
   if(status)status.style.color='inherit';
   const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),60000);
   try{
@@ -3069,9 +3031,9 @@ function showRenumberInstructions(fileName,count,buffer){
   const r=report();
   const reportHtml=r?'<div style="text-align:left;margin-bottom:14px;padding:12px;border:1px solid #d99;border-radius:10px">'+r.html+'</div>':'';
   const steps=inTg
-    ?`1. Pastdagi <b>«Botga yuborish»</b> tugmasini bosing — <b>${outName}</b> fayli bot chatiga yuboriladi.<br>2. Bot chatini ochib, faylni qurilmangizga yuklab oling.<br>3. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>4. Yangi DOCX faylni dasturga qayta yuklang.`
-    :`1. Pastdagi tugma orqali <b>${outName}</b> faylini yuklab oling.<br>2. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>3. Yangi DOCX faylni dasturga qayta yuklang.`;
-  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br><b>Keyingi qadamlar:</b><br>${steps}<br><br>Shundan keyin raqamlash xatolari ko‘rsatilmaydi; faqat javob belgilari xatolari qoladi.<div id="sendStatus" style="margin-top:12px;font-weight:600;word-break:break-word"></div>`;
+    ?`Testni hozir boshlashingiz mumkin. Faylning o‘zi kerak bo‘lsa, <b>«Botga yuborish»</b> tugmasini bosing — <b>${outName}</b> bot chatiga keladi.`
+    :`Testni hozir boshlashingiz mumkin. Faylning o‘zi kerak bo‘lsa, pastdagi tugma orqali <b>${outName}</b> ni yuklab oling.`;
+  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br>${steps}<div id="sendStatus" style="margin-top:12px;font-weight:600;word-break:break-word"></div>`;
   const box=inTg
     ?dialog(msg,[['📤 Botga yuborish','p',sendCorrectedToBot,true],['Yopish','s']])
     :dialog(msg,[['Faylni yuklab olish','p',()=>browserDownload(buffer,fileName)],['Tushunarli','s']]);
@@ -3092,20 +3054,14 @@ handleFile=async function(file){
     // raqamlari tuzatilgan DOCX tayyorlaymiz. Javob xatolari keyingi yuklashda chiqadi.
     const numbering=getNumberingProblems();
     if(/\.docx$/i.test(file.name)&&numbering.has){
-      awaitingRenumberUpload=true;
-      const fixed=await renumberDocxBuffer(originalBuf);
-      if(!fixed.changed||fixed.count!==allQ.draft.length){
-        awaitingRenumberUpload=false;
-        setInfo(`⚠ ${allQ.length} ta savol topildi, lekin DOCX ichidagi ${fixed.count} ta raqamlangan qator bilan moslik tasdiqlanmadi. Asl fayl o‘zgartirilmadi.`, 'err');
+      let fixed=null;
+      try{fixed=await renumberDocxBuffer(originalBuf)}catch(e){console.warn(e)}
+      if(fixed&&fixed.changed){
+        await saveToDevice(file.name,fixed.buffer,fixed.buffer.byteLength);
+        setInfo(`✅ ${allQ.length} ta savol topildi. Raqamlar tartiblandi.`,'ok');
+        showRenumberInstructions(file.name,fixed.count,fixed.buffer);
         return;
       }
-      // Birinchi bosqichda asl faylni avtomatik saqlamaymiz.
-      startBtn.disabled=true;
-      document.getElementById('randomBtn').disabled=true;
-      setInfo(`🔢 ${allQ.length} ta savol aniqlandi. Raqamlash va javob belgilari tekshirildi.`, 'ok');
-      awaitingRenumberUpload=false;
-      showRenumberInstructions(file.name,fixed.count,fixed.buffer);
-      return;
     }
 
     // 2-bosqich: raqamlar allaqachon to‘g‘ri. Endi faqat javob belgilari xatolari.
@@ -3127,17 +3083,14 @@ loadSaved=async function(name){
     if(!applyLoadedQuestions())return;
     const numbering=getNumberingProblems();
     if(/\.docx$/i.test(name)&&numbering.has){
-      awaitingRenumberUpload=true;
-      const fixed=await renumberDocxBuffer(rec.buf);
-      if(!fixed.changed||fixed.count!==allQ.draft.length){
-        awaitingRenumberUpload=false;
-        setInfo(`⚠ ${allQ.length} ta savol topildi, ammo raqamlashni xavfsiz yangilash tasdiqlanmadi.`, 'err');
+      let fixed=null;
+      try{fixed=await renumberDocxBuffer(rec.buf)}catch(e){console.warn(e)}
+      if(fixed&&fixed.changed){
+        await saveToDevice(name,fixed.buffer,fixed.buffer.byteLength);
+        setInfo(`✅ ${allQ.length} ta savol topildi. Raqamlar tartiblandi.`,'ok');
+        showRenumberInstructions(name,fixed.count,fixed.buffer);
         return;
       }
-      setInfo('🔢 Raqamlash tuzatildi. Yangi faylni olib, qayta yuklang.','ok');
-      awaitingRenumberUpload=false;
-      showRenumberInstructions(name,fixed.count,fixed.buffer);
-      return;
     }
     rememberLast(name);await refreshSaved(name);
     showReport();
