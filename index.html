@@ -1766,7 +1766,7 @@ function parseMultiColumnTable(tbl){
   fixNumbers(blocks);
   const questions=[];
   for(const b of blocks){
-    if(b.opts.length<2) continue;
+    if(!b.opts.length) continue;
     const ci=resolveCorrect(b.opts);
     
     const qt=b.rich.includes('<img ')?b.rich:b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
@@ -1836,7 +1836,7 @@ function parseLinesFromNodes(nodes){
   fixNumbers(blocks);
   const questions=[];
   for(const b of blocks){
-    if(b.opts.length<2) continue;
+    if(!b.opts.length) continue;
     const ci=resolveCorrect(b.opts);
     
     const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:ci<0?'':b.opts[ci].letter,...qMeta(b.opts,ci,b.opts.map(o=>o.letter))};
@@ -2028,7 +2028,7 @@ function buildUnlabeled(items){
   repairOrphans(blocks);
   const questions=[], skipped=[];
   for(const b of blocks){
-    if(b.opts.length<2) continue;
+    if(!b.opts.length) continue;
     const opts=b.opts.slice(0,LETTERS.length);
     const ci=resolveCorrect(opts);
     
@@ -2067,6 +2067,8 @@ async function parseDocx(file){
   let zip;
   try{ zip=await JSZip.loadAsync(buf); }
   catch(e){ throw new Error(t('noDoc').replace(/^❌\s*/,'')); }
+  const saved=zip.file('quiz.json');
+  if(saved){try{return fromDraft(clean(JSON.parse(await saved.async('string'))))}catch(e){console.warn(e)}}
   const docFile=zip.file('word/document.xml');
   if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/,''));
   const xmlStr=await docFile.async('string');
@@ -2101,7 +2103,7 @@ async function parseDocx(file){
   try{
     let r=tables.length?parseUnlabeledTables(tables):{questions:[],skipped:[]};
     if(r.questions.length===0) r=parseUnlabeledParagraphs(body);
-    const oc=allQuestions.filter(q=>q.correct).length, nc=r.questions.filter(q=>q.correct).length;
+    const oc=allQuestions.filter(q=>q.correct&&q.order.length>1).length, nc=r.questions.filter(q=>q.correct&&q.order.length>1).length;
     if((nc>0 && (oc===0 || (nc>oc*1.25 && nc-oc>=3))) || (!allQuestions.length && r.questions.length)){
       allQuestions=r.questions; skippedNums=r.skipped;
     }
@@ -2636,11 +2638,18 @@ document.getElementById('savedDel').addEventListener('click',async()=>{
 .qx .eo{padding:7px 9px;border:2px solid transparent;border-radius:8px;cursor:pointer}
 .qx .on{border-color:#16a34a}.qx .s-rang{background:#fde047}.qx .s-matn{color:#dc2626}.qx .s-qalin{font-weight:800}.qx .s-belgi:before{content:"# "}
 .qx img{max-width:100%}
+.chips{max-height:92px;overflow:auto;white-space:normal}.chips button,.qx-main button{border:0;border-radius:8px;padding:6px 10px;margin:3px;font-weight:700;cursor:pointer;background:#fee2e2;color:#991b1b}
+.qx-main>button{width:100%;margin:0 0 8px;background:#e2e8f0;color:#0f172a}
+img.formula-img.crop{display:block;max-width:100%;max-height:none;height:auto;width:auto}
 .qx .bar{position:sticky;top:-16px;background:#fff;padding:6px 0;white-space:normal}
 </style>
 <script>
 // ══ PDF, xatolarni tahrirlash, natija rejimi ══
 const X=(k,...a)=>{const d={
+ few:['Javoblar 2 tadan kam','Меньше двух ответов','Fewer than 2 answers'],
+ add:['➕ Javob qo‘shish','➕ Добавить ответ','➕ Add answer'],
+ ex:['📥 Tuzatilgan faylni yuklab olish','📥 Скачать исправленный файл','📥 Download fixed file'],
+ ocr:['Skanerlangan sahifa o‘qilmoqda (matnni tekshirib chiqing)','Распознаётся скан (проверьте текст)','Reading scanned page (check the text)'],
  ed:['🛠 Tahrirlash va to‘g‘irlash','🛠 Редактировать и исправить','🛠 Edit and fix'],
  warn:['⚠ Faylda xatoliklar bor:','⚠ В файле есть ошибки:','⚠ The file has errors:'],
  none:['To‘g‘ri javob belgilanmagan','Без отмеченного ответа','No correct answer marked'],
@@ -2670,42 +2679,57 @@ function qMeta(opts,ci,L){
 }
 function fromDraft(draft){
   draft.forEach((q,i)=>{if(!q.num)q.num=i?draft[i-1].num+1:1});
-  const a=draft.filter(q=>q.correct);
-  a.draft=draft; a.skippedNums=draft.filter(q=>!q.correct).map(q=>q.num).sort((x,y)=>x-y);
+  const a=draft.filter(q=>q.correct&&q.order.length>1);
+  a.draft=draft; a.skippedNums=draft.filter(q=>!q.correct||q.order.length<2).map(q=>q.num).sort((x,y)=>x-y);
   return a;
 }
 function problems(d){
   const c={}; d.forEach(q=>{if(q.style)c[q.style]=(c[q.style]||0)+1});
-  return {none:d.filter(q=>!q.marks.length).length, many:d.filter(q=>q.marks.length>1).length,
+  return {none:d.filter(q=>!q.marks.length).length, many:d.filter(q=>q.marks.length>1).length, few:d.filter(q=>q.order.length<2).length,
     num:d.filter((q,i)=>i&&q.num!==d[i-1].num+1).length,
     mix:Object.keys(c).length>1?Object.keys(c).length:0,
     main:Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'rang'};
 }
-const hasErr=p=>p.none||p.many||p.num||p.mix;
+const hasErr=p=>p.none||p.many||p.few||p.num||p.mix;
 function dialog(html,buttons){
   const o=document.createElement('div');o.className='qx';
   o.innerHTML='<div><div>'+html+'</div></div>';
   buttons.forEach(([label,cls,fn])=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>{o.remove();fn&&fn()};o.firstChild.appendChild(b)});
   document.body.appendChild(o);return o;
 }
-function openEditor(){
+const bad=(d,i)=>d[i].marks.length!==1||d[i].order.length<2||(i>0&&d[i].num!==d[i-1].num+1);
+function renumber(d){const start=d.length>1&&d[1].num===d[0].num+1?d[0].num:1;d.forEach((q,i)=>q.num=start+i)}
+function chips(p,d,go){
+  const w=document.createElement('div');w.className='chips';
+  d.forEach((q,i)=>{if(!bad(d,i))return;const b=document.createElement('button');b.type='button';b.textContent='⚠ #'+q.num;b.onclick=()=>go(i);w.appendChild(b)});
+  if(w.children.length)p.appendChild(w);
+}
+function editText(value,done){
+  const imgs=(value.match(/<img [^>]*>/g)||[]).join('');
+  let ta;
+  const o=dialog('<textarea rows="6" style="width:100%;font:inherit"></textarea>',[[X('save'),'p',()=>{
+    let v=ta.value.trim(); if(!v&&!imgs)return;
+    if(imgs)v=v.replace(/</g,'&lt;'); done(v+imgs);
+  }],[X('close'),'']]);
+  ta=o.querySelector('textarea');ta.value=value.replace(/<img [^>]*>/g,'').replace(/&lt;/g,'<').replace(/&amp;/g,'&');
+}
+function openEditor(at){
   if(!allQ.draft)return;
-  const name=currentName, d=allQ.draft.map(q=>({...q,marks:[...q.marks]}));
-  let only=hasErr(problems(d))>0;
+  const name=currentName, d=allQ.draft.map(q=>({...q,marks:[...q.marks],order:[...q.order],options:{...q.options}}));
   const o=dialog('',[]), box=o.firstChild;
-  const btn=(p,label,fn,cls)=>{const b=document.createElement('button');b.textContent=label;b.className=cls||'';b.onclick=fn;p.appendChild(b)};
+  const btn=(p,label,fn,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;p.appendChild(b);return b};
+  const go=i=>{const e=box.querySelector('[data-i="'+i+'"]');if(e)e.scrollIntoView({block:'center'})};
   function draw(){
     const top=box.scrollTop,p=problems(d);box.innerHTML='';
     const bar=document.createElement('div');bar.className='bar';box.appendChild(bar);
     btn(bar,X('save'),save,'p');btn(bar,X('close'),()=>o.remove());
-    if(p.num)btn(bar,X('fix')+' ('+p.num+')',()=>{d.forEach((q,i)=>{if(i)q.num=d[i-1].num+1});draw()});
+    if(p.num)btn(bar,X('fix')+' ('+p.num+')',()=>{renumber(d);draw()});
     if(p.mix)btn(bar,X('uni'),()=>{d.forEach(q=>{if(q.style)q.style=p.main});draw()});
-    btn(bar,X('bad'),()=>{only=!only;draw()});
+    chips(bar,d,go);
     d.forEach((q,i)=>{
-      const numErr=i&&q.num!==d[i-1].num+1, bad=q.marks.length!==1||numErr;
-      if(only&&!bad&&!q.touched)return;
-      const c=document.createElement('div');c.className='eq'+(bad?' bad':'');
+      const c=document.createElement('div');c.className='eq'+(bad(d,i)?' bad':'');c.dataset.i=i;
       c.innerHTML='<b>#'+q.num+'.</b> '+safeHTML(q.text);
+      btn(c,'✏️',()=>editText(q.text,v=>{q.text=q.richText=v;draw()}));
       q.order.forEach(l=>{
         const r=document.createElement('div'),on=q.marks.includes(l);
         r.className='eo'+(on?' on s-'+(q.style||p.main):'');r.innerHTML=safeHTML(q.options[l]);
@@ -2713,16 +2737,17 @@ function openEditor(){
           if(on)q.marks=q.marks.filter(x=>x!==l);
           else q.marks=q.marks.length>1?[...q.marks,l]:[l];
           if(!q.style)q.style=p.main;
-          q.correct=q.marks.length===1?q.marks[0]:'';q.touched=true;draw();
+          q.correct=q.marks.length===1?q.marks[0]:'';draw();
         };
+        btn(r,'✏️',e=>{e.stopPropagation();editText(q.options[l],v=>{q.options[l]=v;draw()})});
         c.appendChild(r);
       });
+      if(q.order.length<8)btn(c,X('add'),()=>editText('',v=>{const l=[...'ABCDEFGH'].find(x=>!q.order.includes(x));q.order.push(l);q.options[l]=v;draw()}));
       box.appendChild(c);
     });
     box.scrollTop=top;
   }
   async function save(){
-    d.forEach(q=>delete q.touched);
     allQ=fromDraft(d);o.remove();applyLoadedQuestions();
     try{
       const rec=await Store.get(name), m=(await Store.list()).find(x=>x.name===name);
@@ -2732,62 +2757,165 @@ function openEditor(){
     }catch(e){dialog(X('fail'),[['OK','p']])}
   }
   draw();
+  const first=typeof at==='number'?at:d.findIndex((_,i)=>bad(d,i));
+  if(first>=0)go(first);
+}
+
+// Tuzatilgan .docx: ko‘rinadigan matn + ichida to‘liq nusxa (rasmlar yo‘qolmaydi)
+async function exportDocx(){
+  const x=v=>v.replace(/<img [^>]*>/g,' [rasm] ').replace(/&lt;/g,'<').replace(/&amp;/g,'&').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const P=v=>'<w:p><w:r><w:t xml:space="preserve">'+x(v)+'</w:t></w:r></w:p>';
+  const body=allQ.draft.map(q=>P(q.num+'. '+q.text)+q.order.map((l,i)=>P((q.marks.includes(l)?'#':'')+'ABCDEFGH'[i]+') '+q.options[l])).join('')).join('');
+  const z=new JSZip(),ns='http://schemas.openxmlformats.org/';
+  z.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="json" ContentType="application/json"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="r1" Type="'+ns+'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/document.xml','<?xml version="1.0"?><w:document xmlns:w="'+ns+'wordprocessingml/2006/main"><w:body>'+body+'</w:body></w:document>');
+  z.file('quiz.json',JSON.stringify(allQ.draft));
+  const name=(currentName||'test').replace(/\.(docx|pdf)$/i,'')+'_tuzatilgan.docx';
+  const f=new File([await z.generateAsync({type:'blob'})],name,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+// Begona fayldan kelgan matnda faqat data: rasmlarga ruxsat
+function clean(d){
+  const re=/(<img src="data:image\/[\w+.-]+;base64,[A-Za-z0-9+\/=]+" class="[\w -]+" alt="\w*">)/;
+  const c=v=>{const p=String(v).split(re);return p.length>1?p.map((t,i)=>i%2?t:t.replace(/</g,'&lt;')).join(''):p[0]};
+  return d.map(q=>{const order=q.order.filter(l=>/^[A-H]$/.test(l)),options={};order.forEach(l=>options[l]=c(q.options[l]));
+    return {num:+q.num||0,text:c(q.text),order,options,marks:q.marks.filter(l=>order.includes(l)),correct:order.includes(q.correct)?q.correct:'',style:['belgi','rang','matn','qalin'].includes(q.style)?q.style:''}});
 }
 
 // ── PDF ──
-const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const loadJs=(urls,ok)=>ok()?Promise.resolve():new Promise((res,rej)=>{
+  const s=document.createElement('script');s.src=urls[0];s.onload=res;
+  s.onerror=()=>{s.remove();urls.length>1?loadJs(urls.slice(1),ok).then(res,rej):rej(new Error('Kutubxona yuklanmadi, internetni tekshiring'))};
+  document.head.appendChild(s);
+});
+const PDFJS=['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'];
+async function pageImages(page,vp){
+  const ops=await page.getOperatorList(),O=pdfjsLib.OPS,T=pdfjsLib.Util,out=[],st=[];let m=[1,0,0,1,0,0];
+  ops.fnArray.forEach((f,i)=>{const a=ops.argsArray[i];
+    if(f===O.save)st.push(m);else if(f===O.restore)m=st.pop()||m;else if(f===O.transform)m=T.transform(m,a);
+    else if(f===O.paintFormXObjectBegin){st.push(m);if(a[0])m=T.transform(m,a[0])}else if(f===O.paintFormXObjectEnd)m=st.pop()||m;
+    else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintImageMaskXObject){
+      const t=T.transform(vp.transform,m),xs=[0,t[0],t[2],t[0]+t[2]].map(v=>v+t[4]),ys=[0,t[1],t[3],t[1]+t[3]].map(v=>v+t[5]);
+      const r={x:Math.min(...xs),y:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)};
+      if(r.x2-r.x>8&&r.y2-r.y>8)out.push(r);
+    }});
+  return out;
+}
 async function pdfLines(buf){
-  if(!window.pdfjsLib)await new Promise((res,rej)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=res;s.onerror=()=>{s.remove();rej(new Error('pdf.js yuklanmadi (internet?)'))};document.head.appendChild(s)});
-  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  await loadJs(PDFJS,()=>window.pdfjsLib);
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS[0].replace('pdf.min','pdf.worker.min');
   const doc=await pdfjsLib.getDocument({data:buf.slice(0),isEvalSupported:false}).promise, lines=[];
+  let ocr=null;
+  try{
   for(let n=1;n<=doc.numPages;n++){
-    const page=await doc.getPage(n), vp=page.getViewport({scale:1.5});
+    const page=await doc.getPage(n), vp=page.getViewport({scale:2});
     const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
     const g=cv.getContext('2d',{willReadFrequently:true});
+    g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
     await page.render({canvasContext:g,viewport:vp}).promise;
-    const items=(await page.getTextContent()).items.filter(it=>it.str.trim()).map(it=>{
-      const m=pdfjsLib.Util.transform(vp.transform,it.transform),h=Math.hypot(m[2],m[3])||12,w=it.width*1.5;
-      const px=g.getImageData(m[4],m[5]-h*.8,Math.max(1,w),Math.max(1,h)).data;
-      let sat=0;for(let i=0;i<px.length;i+=4)if(Math.max(px[i],px[i+1],px[i+2])-Math.min(px[i],px[i+1],px[i+2])>35)sat++;
+    let raw=(await page.getTextContent()).items.filter(it=>it.str.trim()).map(it=>{
+      const m=pdfjsLib.Util.transform(vp.transform,it.transform);
       let font='';try{font=page.commonObjs.get(it.fontName).name||''}catch(e){}
-      const f=sat/(px.length/4);
-      return {s:it.str,x:m[4],y:m[5],w,h,hl:f>.4,color:f>.04&&f<=.4,bold:/bold|black|heavy/i.test(font)};
-    }).sort((a,b)=>Math.abs(a.y-b.y)>5?a.y-b.y:a.x-b.x);
-    let L=null;
-    for(const it of items){
-      const gap=L?it.x-L.end:0;
-      if(!L||Math.abs(it.y-L.y)>5||(gap>25&&/^\s*[#*+]?\s*[A-Da-d]\s*[).]/.test(it.s))){L={y:it.y,end:it.x,parts:[],s:''};lines.push(L)}
-      L.s+=(L.parts.length?(gap>18?'\t':gap>2?' ':''):'')+it.s;
-      L.end=it.x+it.w;L.parts.push(it);
+      return {s:it.str,x:m[4],y:m[5],w:it.width*2,h:Math.hypot(m[2],m[3])||16,bold:/bold|black|heavy/i.test(font)};
+    });
+    let imgs=[];
+    if(!raw.length){
+      setInfo(X('ocr')+': '+n+'/'+doc.numPages,'');
+      if(!ocr){
+        await loadJs(['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'],()=>window.Tesseract);
+        ocr=await Tesseract.createWorker(['uzb','rus','eng']);
+      }
+      // rangli fon OCR ga xalaqit bermasligi uchun oqartiriladi
+      const bw=document.createElement('canvas');bw.width=cv.width;bw.height=cv.height;
+      const im=g.getImageData(0,0,cv.width,cv.height),q=im.data;
+      for(let i=0;i<q.length;i+=4){const lum=.3*q[i]+.59*q[i+1]+.11*q[i+2],v=lum>100&&Math.max(q[i],q[i+1],q[i+2])>200?255:lum;q[i]=q[i+1]=q[i+2]=v}
+      bw.getContext('2d').putImageData(im,0,0);
+      const {data}=await ocr.recognize(bw);
+      raw=data.lines.flatMap(l=>l.words.filter(w=>w.text.trim()).map(w=>({s:w.text,x:w.bbox.x0,y:l.bbox.y1-(l.bbox.y1-l.bbox.y0)*.2,w:w.bbox.x1-w.bbox.x0,h:l.bbox.y1-l.bbox.y0,bold:false})));
+    }else imgs=await pageImages(page,vp);
+    for(const it of raw){
+      const px=g.getImageData(it.x,it.y-it.h*.8,Math.max(1,it.w),Math.max(1,it.h)).data;
+      let sat=0;for(let i=0;i<px.length;i+=4)if(Math.max(px[i],px[i+1],px[i+2])-Math.min(px[i],px[i+1],px[i+2])>35)sat++;
+      const f=sat/(px.length/4);it.hl=f>.4;it.color=f>.04&&f<=.4;
     }
-    cv.width=cv.height=0;
+    // ikki ustun: o‘rtada bo‘sh yo‘lak va ikkala tomonda savol raqamlari
+    const W=cv.width,num=a=>a.filter(i=>/^\s*\d{1,4}\s*[.)]/.test(i.s)).length;
+    let cols=[raw],edges=[[0,W]];
+    for(let x=W*.4;x<W*.6;x+=6){
+      if(raw.some(i=>i.x<x&&i.x+i.w>x))continue;
+      const L=raw.filter(i=>i.x<x),R=raw.filter(i=>i.x>=x);
+      if(num(L)>1&&num(R)>1){cols=[L,R];edges=[[0,x],[x,W]];break}
+    }
+    const need=imgs.length||raw.some(i=>/[\uE000-\uF8FF\uFFFD∫∑√∏∂]/.test(i.s));
+    cols.forEach((items,c)=>{
+      items.sort((a,b)=>Math.abs(a.y-b.y)>7?a.y-b.y:a.x-b.x);
+      let L=null;
+      for(const it of items){
+        const gap=L?it.x-L.end:0;
+        if(!L||Math.abs(it.y-L.y)>7||(gap>33&&/^\s*[#*+]?\s*[A-Da-d]\s*[).]/.test(it.s))){
+          L={y:it.y,x:it.x,h:it.h,end:it.x,parts:[],s:'',col:n+':'+c,right:edges[c][1],cv:need?cv:null,
+             imgs:imgs.filter(r=>(r.x+r.x2)/2>=edges[c][0]&&(r.x+r.x2)/2<edges[c][1])};lines.push(L)}
+        L.s+=(L.parts.length?(gap>24?'\t':gap>3?' ':''):'')+it.s;
+        L.end=it.x+it.w;L.parts.push(it);
+      }
+    });
+    if(!need)cv.width=cv.height=0;
   }
+  }finally{if(ocr)await ocr.terminate()}
   return lines;
+}
+// Rasm yoki formula bor bo‘lak sahifadan qirqib olinadi; belgi ranglari o‘chiriladi
+function crop(ls,next,skip){
+  const a=ls[0],z=ls[ls.length-1];if(!a.cv)return '';
+  const top=a.y-a.h*1.1, bottom=next&&next.col===a.col?next.y-next.h*1.1:Math.max(z.y+z.h*.5,...a.imgs.filter(r=>r.y>=top).map(r=>r.y2));
+  const inside=a.imgs.some(r=>(r.y+r.y2)/2>=top&&(r.y+r.y2)/2<bottom);
+  if(!inside&&!ls.some(l=>/[\uE000-\uF8FF\uFFFD∫∑√∏∂]/.test(l.s)))return '';
+  const p=a.parts[0], x=Math.max(0,a.x+(skip?p.w*Math.min(1,skip/p.s.length):0));
+  const w=Math.round(a.right-x), h=Math.round(Math.min(bottom,a.cv.height)-top);if(w<2||h<2)return '';
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(a.cv,x,top,w,h,0,0,w,h);
+  if(ls.some(l=>l.parts.some(i=>i.hl||i.color))){
+    const d=g.getImageData(0,0,w,h),q=d.data;
+    for(let i=0;i<q.length;i+=4){const mx=Math.max(q[i],q[i+1],q[i+2]),mn=Math.min(q[i],q[i+1],q[i+2]);
+      if(mx-mn>35){const v=(q[i]+q[i+1]+q[i+2])/3>140?255:0;q[i]=q[i+1]=q[i+2]=v}}
+    g.putImageData(d,0,0);
+  }
+  return '<img src="'+c.toDataURL('image/jpeg',.85)+'" class="formula-img crop" alt="">';
 }
 async function parsePdf(buf){
   const lines=await pdfLines(buf);
   if(!lines.length)throw new Error(X('scan'));
   const blocks=[];let cur=null;
-  const marks=ps=>{const m={total:0,hl:0,color:0,bold:0};ps.forEach(p=>{const n=p.s.replace(/\s/g,'').length;m.total+=n;['hl','color','bold'].forEach(k=>{if(p[k])m[k]+=n})});if(m.hl<m.total*.5)m.hl=0;if(m.color<m.total*.5)m.color=0;return m};
-  for(const l of lines){
-    const s=l.s.trim();
-    const q=s.match(/^(\d{1,4})(?:\s*[.)]|\t)\s*(.*)$/);
-    const o=s.match(/^([#*+✓✔→]?)\s*\(?([A-Da-dА-Г])\s*[).\t]\s*([#✓✔→]?)\s*(.*)$/);
-    const mk=s.match(CORRECT_RE);
-    if(q){cur={num:+q[1],text:q[2],opts:[]};blocks.push(cur)}
-    else if(!cur)continue;
-    else if(o)cur.opts.push({text:o[4],explicit:!!(o[1]||o[3]),parts:l.parts});
-    else if(mk)cur.opts.push({text:s.slice(mk[0].length),explicit:true,parts:l.parts});
-    else if(/^\d{1,4}$/.test(s))continue; // sahifa raqami
-    else if(cur.opts.length){const a=cur.opts[cur.opts.length-1];a.text+=' '+s;a.parts=a.parts.concat(l.parts)}
-    else cur.text+=' '+s;
-  }
+  const OPT=/^([#*+✓✔→]?)\s*\(?([A-Da-dА-Г])\s*[).\t]\s*([#✓✔→]?)\s*/;
+  lines.forEach(l=>{
+    const s=l.s.trim(), q=s.match(/^(\d{1,4})(?:\s*[.)](?!\d)|\t)\s*/);
+    if(q){cur={num:+q[1],head:{ls:[l],text:s.slice(q[0].length),skip:q[0].length},rest:[]};blocks.push(cur)}
+    else if(cur&&!/^\d{1,4}$/.test(s))cur.rest.push(l);
+  });
+  const marks=ls=>{const m={total:0,hl:0,color:0,bold:0};ls.forEach(l=>l.parts.forEach(p=>{const n=p.s.replace(/\s/g,'').length;m.total+=n;['hl','color','bold'].forEach(k=>{if(p[k])m[k]+=n})}));if(m.hl<m.total*.5)m.hl=0;if(m.color<m.total*.5)m.color=0;return m};
+  const pieces=[];
+  blocks.forEach(b=>{
+    const labeled=b.rest.some(l=>OPT.test(l.s.trim())||CORRECT_RE.test(l.s.trim()));
+    b.opts=[];pieces.push(b.head);let last=b.head;
+    b.rest.forEach(l=>{
+      const s=l.s.trim(),m=s.match(OPT)||s.match(CORRECT_RE);
+      if(m||(!labeled&&(b.opts.length||/[?:…]\s*$/.test(b.head.text)||b.head.ls.length>1))){
+        const skip=m?m[0].length:0;
+        last={ls:[l],text:s.slice(skip),skip,explicit:!!m&&/[#*+✓✔→]/.test(m[0])};b.opts.push(last);pieces.push(last);
+      }else{last.ls.push(l);last.text+=' '+s}
+    });
+  });
+  pieces.forEach((p,i)=>{p.img=crop(p.ls,pieces[i+1]&&pieces[i+1].ls[0],p.skip)});
   fixNumbers(blocks);
-  return fromDraft(blocks.filter(b=>b.opts.length>=2).map(b=>{
-    const opts=b.opts.slice(0,8);opts.forEach(o=>o.marks=marks(o.parts));
+  return fromDraft(blocks.filter(b=>b.opts.length).map(b=>{
+    const opts=b.opts.slice(0,8);opts.forEach(o=>o.marks=marks(o.ls));
     const L='ABCDEFGH',ci=resolveCorrect(opts),options={},order=[];
-    opts.forEach((o,i)=>{options[L[i]]=o.text||'—';order.push(L[i])});
-    return {num:b.num,text:b.text.trim(),options,order,correct:ci<0?'':L[ci],...qMeta(opts,ci,L)};
+    opts.forEach((o,i)=>{options[L[i]]=o.img||o.text||'—';order.push(L[i])});
+    return {num:b.num,text:b.head.img||b.head.text.trim(),options,order,correct:ci<0?'':L[ci],...qMeta(opts,ci,L)};
   }));
 }
 const parseFile=(name,buf)=>/\.pdf$/i.test(name)?parsePdf(buf):parseDocx(buf);
@@ -2810,7 +2938,7 @@ handleFile=async function(file){
     await saveToDevice(file.name,buf,file.size);
     if(edited){try{const m=(await Store.list()).find(x=>x.name===file.name);await Store.put(file.name,buf,m,edited)}catch(e){}}
     const p=problems(allQ.draft);
-    if(!edited&&hasErr(p))dialog(X('warn')+'\n'+['none','many','num','mix'].filter(k=>p[k]).map(k=>'• '+X(k)+': '+p[k]).join('\n')+'\n\n'+X('ask'),[[X('yes'),'p',openEditor],[X('no'),'']]);
+    if(!edited&&hasErr(p))dialog(X('warn')+'\n'+['none','many','few','num','mix'].filter(k=>p[k]).map(k=>'• '+X(k)+': '+p[k]).join('\n')+'\n\n'+X('ask'),[[X('yes'),'p',openEditor],[X('no'),'']]);
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
 loadSaved=async function(name){
@@ -2825,9 +2953,14 @@ loadSaved=async function(name){
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
 (function(){
-  const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=openEditor;
-  loadInfo.after(b);
-  const sync=()=>{b.hidden=!(allQ.draft&&allQ.draft.length);b.textContent=X('ed')};
+  const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=()=>openEditor();
+  const extra=document.createElement('div');extra.className='qx-main';loadInfo.after(b,extra);
+  const sync=()=>{
+    const d=allQ.draft;b.hidden=!(d&&d.length);b.textContent=X('ed');extra.innerHTML='';
+    if(b.hidden)return;
+    chips(extra,d,openEditor);
+    const x=document.createElement('button');x.type='button';x.textContent=X('ex');x.onclick=()=>exportDocx().catch(e=>setInfo('❌ '+e.message,'err'));extra.appendChild(x);
+  };
   new MutationObserver(sync).observe(loadInfo,{childList:true});
   document.querySelectorAll('.lang-btn').forEach(x=>x.addEventListener('click',sync));
   fileInput.accept='.docx,.pdf';
