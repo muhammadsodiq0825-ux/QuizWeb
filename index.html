@@ -2139,18 +2139,10 @@ function applyLoadedQuestions(){
   const nums=allQ.map(q=>q.num);
   const mn=Math.min(...nums), mx=Math.max(...nums);
   qMin=mn; qMax=Math.max(n,mx);
-  let msg=`✅ ${n} ${t('found')} (${mn} – ${mx})`;
-  const sk=allQ.skippedNums||[];
-  const have=new Set(nums), skSet=new Set(sk), gaps=[];
-  for(let k=mn;k<=mx;k++) if(!have.has(k)&&!skSet.has(k)) gaps.push(k);
-  if(gaps.length && gaps.length<=40) msg+=`\nℹ ${t('gapNote')}: #${gaps.join(', #')}`;
-  if(sk.length){
-    msg+=`\n⚠ ${sk.length} ${t('skippedNote')}: #${sk.slice(0,40).join(', #')}${sk.length>40?'…':''}`;
-    console.warn('To\'g\'ri javobi belgilanmagan savollar:',sk);
-  }
+  const msg=`✅ ${n} ${t('found')}`;
   setInfo(msg,'ok');
-  document.getElementById('fromNum').value=mn>1?mn:1;
-  document.getElementById('toNum').value=qMax;
+  document.getElementById('fromNum').value=1;
+  document.getElementById('toNum').value=Math.min(50,qMax);
   document.getElementById('randomNum').max=n;
   startBtn.disabled=false;
   document.getElementById('randomBtn').disabled=false;
@@ -2641,6 +2633,7 @@ document.getElementById('savedDel').addEventListener('click',async()=>{
 .chips{max-height:92px;overflow:auto;white-space:normal}.chips button,.qx-main button{border:0;border-radius:8px;padding:6px 10px;margin:3px;font-weight:700;cursor:pointer;background:#fee2e2;color:#991b1b}
 .qx-main>button{width:100%;margin:0 0 8px;background:#e2e8f0;color:#0f172a}
 img.formula-img.crop{display:block;max-width:100%;max-height:none;height:auto;width:auto}
+#modeBox{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 12px;font-size:14px}#modeBox b{width:100%}#modeBox label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .qx .bar{position:sticky;top:-16px;background:#fff;padding:6px 0;white-space:normal}
 </style>
 <script>
@@ -2679,8 +2672,9 @@ function qMeta(opts,ci,L){
 }
 function fromDraft(draft){
   draft.forEach((q,i)=>{if(!q.num)q.num=i?draft[i-1].num+1:1});
-  const a=draft.filter(q=>q.correct&&q.order.length>1);
-  a.draft=draft; a.skippedNums=draft.filter(q=>!q.correct||q.order.length<2).map(q=>q.num).sort((x,y)=>x-y);
+  const ok=q=>q.correct&&q.marks.length===1&&q.order.length>1;
+  const a=draft.filter(ok);
+  a.draft=draft; a.skippedNums=draft.filter(q=>!ok(q)).map(q=>q.num).sort((x,y)=>x-y);
   return a;
 }
 function problems(d){
@@ -2696,87 +2690,6 @@ function dialog(html,buttons){
   o.innerHTML='<div><div>'+html+'</div></div>';
   buttons.forEach(([label,cls,fn])=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>{o.remove();fn&&fn()};o.firstChild.appendChild(b)});
   document.body.appendChild(o);return o;
-}
-const bad=(d,i)=>d[i].marks.length!==1||d[i].order.length<2||(i>0&&d[i].num!==d[i-1].num+1);
-function renumber(d){const start=d.length>1&&d[1].num===d[0].num+1?d[0].num:1;d.forEach((q,i)=>q.num=start+i)}
-function chips(p,d,go){
-  const w=document.createElement('div');w.className='chips';
-  d.forEach((q,i)=>{if(!bad(d,i))return;const b=document.createElement('button');b.type='button';b.textContent='⚠ #'+q.num;b.onclick=()=>go(i);w.appendChild(b)});
-  if(w.children.length)p.appendChild(w);
-}
-function editText(value,done){
-  const imgs=(value.match(/<img [^>]*>/g)||[]).join('');
-  let ta;
-  const o=dialog('<textarea rows="6" style="width:100%;font:inherit"></textarea>',[[X('save'),'p',()=>{
-    let v=ta.value.trim(); if(!v&&!imgs)return;
-    if(imgs)v=v.replace(/</g,'&lt;'); done(v+imgs);
-  }],[X('close'),'']]);
-  ta=o.querySelector('textarea');ta.value=value.replace(/<img [^>]*>/g,'').replace(/&lt;/g,'<').replace(/&amp;/g,'&');
-}
-function openEditor(at){
-  if(!allQ.draft)return;
-  const name=currentName, d=allQ.draft.map(q=>({...q,marks:[...q.marks],order:[...q.order],options:{...q.options}}));
-  const o=dialog('',[]), box=o.firstChild;
-  const btn=(p,label,fn,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;p.appendChild(b);return b};
-  const go=i=>{const e=box.querySelector('[data-i="'+i+'"]');if(e)e.scrollIntoView({block:'center'})};
-  function draw(){
-    const top=box.scrollTop,p=problems(d);box.innerHTML='';
-    const bar=document.createElement('div');bar.className='bar';box.appendChild(bar);
-    btn(bar,X('save'),save,'p');btn(bar,X('close'),()=>o.remove());
-    if(p.num)btn(bar,X('fix')+' ('+p.num+')',()=>{renumber(d);draw()});
-    if(p.mix)btn(bar,X('uni'),()=>{d.forEach(q=>{if(q.style)q.style=p.main});draw()});
-    chips(bar,d,go);
-    d.forEach((q,i)=>{
-      const c=document.createElement('div');c.className='eq'+(bad(d,i)?' bad':'');c.dataset.i=i;
-      c.innerHTML='<b>#'+q.num+'.</b> '+safeHTML(q.text);
-      btn(c,'✏️',()=>editText(q.text,v=>{q.text=q.richText=v;draw()}));
-      q.order.forEach(l=>{
-        const r=document.createElement('div'),on=q.marks.includes(l);
-        r.className='eo'+(on?' on s-'+(q.style||p.main):'');r.innerHTML=safeHTML(q.options[l]);
-        r.onclick=()=>{
-          if(on)q.marks=q.marks.filter(x=>x!==l);
-          else q.marks=q.marks.length>1?[...q.marks,l]:[l];
-          if(!q.style)q.style=p.main;
-          q.correct=q.marks.length===1?q.marks[0]:'';draw();
-        };
-        btn(r,'✏️',e=>{e.stopPropagation();editText(q.options[l],v=>{q.options[l]=v;draw()})});
-        c.appendChild(r);
-      });
-      if(q.order.length<8)btn(c,X('add'),()=>editText('',v=>{const l=[...'ABCDEFGH'].find(x=>!q.order.includes(x));q.order.push(l);q.options[l]=v;draw()}));
-      box.appendChild(c);
-    });
-    box.scrollTop=top;
-  }
-  async function save(){
-    allQ=fromDraft(d);o.remove();applyLoadedQuestions();
-    try{
-      const rec=await Store.get(name), m=(await Store.list()).find(x=>x.name===name);
-      if(!rec||!m)throw new Error('yo‘q');
-      await Store.put(name,rec.buf,{...m,count:allQ.length},d);
-      await refreshSaved(name);
-    }catch(e){dialog(X('fail'),[['OK','p']])}
-  }
-  draw();
-  const first=typeof at==='number'?at:d.findIndex((_,i)=>bad(d,i));
-  if(first>=0)go(first);
-}
-
-// Tuzatilgan .docx: ko‘rinadigan matn + ichida to‘liq nusxa (rasmlar yo‘qolmaydi)
-async function exportDocx(){
-  const x=v=>v.replace(/<img [^>]*>/g,' [rasm] ').replace(/&lt;/g,'<').replace(/&amp;/g,'&').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const P=v=>'<w:p><w:r><w:t xml:space="preserve">'+x(v)+'</w:t></w:r></w:p>';
-  const body=allQ.draft.map(q=>P(q.num+'. '+q.text)+q.order.map((l,i)=>P((q.marks.includes(l)?'#':'')+'ABCDEFGH'[i]+') '+q.options[l])).join('')).join('');
-  const z=new JSZip(),ns='http://schemas.openxmlformats.org/';
-  z.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="json" ContentType="application/json"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  z.file('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="r1" Type="'+ns+'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  z.file('word/document.xml','<?xml version="1.0"?><w:document xmlns:w="'+ns+'wordprocessingml/2006/main"><w:body>'+body+'</w:body></w:document>');
-  z.file('quiz.json',JSON.stringify(allQ.draft));
-  const name=(currentName||'test').replace(/\.(docx|pdf)$/i,'')+'_tuzatilgan.docx';
-  const f=new File([await z.generateAsync({type:'blob'})],name,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){
-    try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}
-  }
-  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();
 }
 // Begona fayldan kelgan matnda faqat data: rasmlarga ruxsat
 function clean(d){
@@ -2923,22 +2836,34 @@ const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8
 
 function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
 function reset(){allQ=[];currentName=null;lockStart()}
+function report(){
+  const d=allQ.draft||[];if(!d.length)return null;
+  const cnt={};d.forEach(q=>cnt[q.num]=(cnt[q.num]||0)+1);
+  const max=d.reduce((m,q)=>Math.max(m,q.num),0),miss=[];
+  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])miss.push(k);
+  const nums=f=>d.filter(f).map(q=>q.num).sort((a,b)=>a-b);
+  const T={uz:['Tushib qolgan (o‘qilmagan) savollar','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
+    ru:['Пропущенные (не прочитанные) вопросы','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
+    en:['Missing (unread) questions','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
+  const groups=[miss,nums(q=>q.marks.length>1),nums(q=>!q.marks.length),nums(q=>q.order.length<2),Object.keys(cnt).filter(k=>cnt[k]>1).map(Number)];
+  const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
+  if(!body)return null;
+  return {title:T[7],html:'<b>⚠ '+T[7]+'</b>\n\n'+body+T[5]+(/\.pdf$/i.test(currentName||'')?'\n\n'+T[6]:'')};
+}
+function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
+
 handleFile=async function(file){
   if(!/\.(docx|pdf)$/i.test(file.name)){setInfo(t('errFile'),'err');return}
   document.getElementById('fileName').textContent='📄 '+file.name;
   reset();setInfo(t('loading'),'');
   try{
     const buf=await file.arrayBuffer();
-    let old=null;try{old=await Store.get(file.name)}catch(e){}
-    const edited=old&&old.data&&same(old.buf,buf)?old.data:null;
-    allQ=edited?fromDraft(edited):await parseFile(file.name,buf);
+    allQ=await parseFile(file.name,buf);
     currentName=file.name;
     applyLoadedQuestions();
     if(!allQ.draft.length)return;
     await saveToDevice(file.name,buf,file.size);
-    if(edited){try{const m=(await Store.list()).find(x=>x.name===file.name);await Store.put(file.name,buf,m,edited)}catch(e){}}
-    const p=problems(allQ.draft);
-    if(!edited&&hasErr(p))dialog(X('warn')+'\n'+['none','many','few','num','mix'].filter(k=>p[k]).map(k=>'• '+X(k)+': '+p[k]).join('\n')+'\n\n'+X('ask'),[[X('yes'),'p',openEditor],[X('no'),'']]);
+    showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
 loadSaved=async function(name){
@@ -2948,19 +2873,14 @@ loadSaved=async function(name){
     const rec=await Store.get(name);
     if(!rec){await refreshSaved('');setInfo('','');return}
     document.getElementById('fileName').textContent='📄 '+name;
-    allQ=rec.data?fromDraft(rec.data):await parseFile(name,rec.buf);
+    allQ=await parseFile(name,rec.buf);
     currentName=name;applyLoadedQuestions();rememberLast(name);await refreshSaved(name);
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
 (function(){
-  const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=()=>openEditor();
-  const extra=document.createElement('div');extra.className='qx-main';loadInfo.after(b,extra);
-  const sync=()=>{
-    const d=allQ.draft;b.hidden=!(d&&d.length);b.textContent=X('ed');extra.innerHTML='';
-    if(b.hidden)return;
-    chips(extra,d,openEditor);
-    const x=document.createElement('button');x.type='button';x.textContent=X('ex');x.onclick=()=>exportDocx().catch(e=>setInfo('❌ '+e.message,'err'));extra.appendChild(x);
-  };
+  const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=showReport;
+  loadInfo.after(b);
+  const sync=()=>{const r=report();b.hidden=!r;if(r)b.textContent='⚠ '+r.title};
   new MutationObserver(sync).observe(loadInfo,{childList:true});
   document.querySelectorAll('.lang-btn').forEach(x=>x.addEventListener('click',sync));
   fileInput.accept='.docx,.pdf';
@@ -2973,10 +2893,19 @@ loadSaved=async function(name){
 let instant=false;
 const launch0=launchQuiz, select0=selectAnswer;
 launchQuiz=function(sel,label){
-  const go=v=>{instant=v;launch0(sel,label)};
-  if(document.getElementById('tourTip'))return go(false);
-  dialog(X('when'),[[X('end'),'p',()=>go(false)],[X('now'),'p',()=>go(true)]]);
+  instant=!document.getElementById('tourTip')&&document.querySelector('input[name=resMode]:checked').value==='now';
+  launch0(sel,label);
 };
+(function(){
+  const box=document.createElement('div');box.id='modeBox';
+  box.innerHTML='<b></b><label><input type="radio" name="resMode" value="end"><span></span></label><label><input type="radio" name="resMode" value="now"><span></span></label>';
+  startBtn.before(box);
+  let v='end';try{v=localStorage.getItem('quizResMode')||v}catch(e){}
+  box.querySelector('input[value="'+(v==='now'?'now':'end')+'"]').checked=true;
+  box.onchange=e=>{try{localStorage.setItem('quizResMode',e.target.value)}catch(_){}};
+  const text=()=>{const s=box.querySelectorAll('span');box.querySelector('b').textContent=X('when');s[0].textContent=X('end');s[1].textContent=X('now')};
+  text();document.querySelectorAll('.lang-btn').forEach(x=>x.addEventListener('click',text));
+})();
 selectAnswer=function(idx,l){
   if(instant&&answers[idx])return;
   select0(idx,l);
@@ -3010,7 +2939,7 @@ function sync(){
 window.buildRangeChips=function(){
   const box=$('rangeChips'); if(!box) return;
   box.innerHTML='';
-  const lo=Math.max(1,qMin), hi=qMax;
+  const lo=1, hi=qMax;
   if(!allQ.length||hi<lo){box.style.display='none';return}
   box.style.display='flex';
   const l=LB[lang]||LB.uz;
