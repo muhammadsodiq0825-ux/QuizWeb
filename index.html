@@ -433,10 +433,10 @@ body.result-mode .option-row.opt-skipped:hover{background:var(--amber-bg)}
 </style>
 <style>
 /* ── Telegram Mini App (fullscreen): tugmalar bilan tösilmaslik ── */
-.range-pick{margin:0 0 14px}
-.range-pick label{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-bottom:5px}
-.range-pick select{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;color:var(--text);background:#fff;outline:none}
-.range-pick select:focus{border-color:var(--accent)}
+.field-row{position:relative}
+#startList{display:none;position:absolute;left:0;width:calc(50% - 6px);max-height:220px;overflow-y:auto;z-index:50;background:#fff;border:1.5px solid var(--accent);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+#startList button{display:block;width:100%;padding:9px 12px;border:0;background:none;text-align:left;font-size:14px;color:var(--text);cursor:pointer}
+#startList button:hover,#startList button:focus,#startList button.on{background:#e8efff}
 @media(max-width:560px){
   .random-row{flex-wrap:wrap;justify-content:center}
   .random-row .btn-random{flex:1 1 100%;width:100%;white-space:nowrap}
@@ -836,15 +836,15 @@ async function panel(){
     <div class="field-row">
       <label>
         <span data-i="fromLabel">Savol dan:</span>
-        <input type="number" id="fromNum" value="1" min="1">
+        <input type="number" id="fromNum" value="1" min="1" autocomplete="off">
       </label>
       <label>
         <span data-i="toLabel">Savol gaça:</span>
         <input type="number" id="toNum" value="50" min="1">
       </label>
+      <div id="startList"></div>
     </div>
 
-    <div class="range-pick" id="rangeChips" style="display:none"><label for="rangeSelect"></label><select id="rangeSelect"></select></div>
     <div class="load-info" id="loadInfo"></div>
     <button class="btn-primary" id="startBtn" disabled data-i="startBtn">▶ Testni boşlaş</button>
 
@@ -3156,33 +3156,31 @@ selectAnswer=function(idx,l){
 
 <script>
 (function(){
-const LB={uz:['Oraliqni tanlang:','Hammasi','— Oraliq —'],ru:['Выберите диапазон:','Все','— Диапазон —'],en:['Pick a range:','All','— Range —']};
 const $=id=>document.getElementById(id);
-function sync(){
-  const sel=$('rangeSelect'), v=$('fromNum').value+'-'+$('toNum').value;
-  // qo'lda boshqa son kiritilsa, "— Oraliq —" turadi
-  sel.value=[...sel.options].some(o=>o.value===v)?v:'';
+const from=$('fromNum'), list=$('startList');
+const hide=()=>{list.style.display='none'};
+function show(){
+  if(!list.children.length) return;
+  [...list.children].forEach(b=>b.classList.toggle('on',b.textContent===from.value));
+  list.style.top=(from.offsetTop+from.offsetHeight+4)+'px';
+  list.style.display='block';
 }
 window.buildRangeChips=function(){
-  const box=$('rangeChips'), sel=$('rangeSelect'); if(!box) return;
-  sel.innerHTML='';
-  const lo=1, hi=qMax;
-  if(!allQ.length||hi<lo){box.style.display='none';return}
-  box.style.display='block';
-  const l=LB[lang]||LB.uz;
-  box.querySelector('label').textContent=l[0];
-  const add=(txt,v)=>sel.add(new Option(txt,v));
-  add(l[2],'');
-  for(let s=lo;s<=hi;s+=50){const e=Math.min(s+49,hi);add(s+'–'+e,s+'-'+e)}
-  if(hi>50) add(l[1]+' ('+lo+'–'+hi+')',lo+'-'+hi);
-  sync();
+  list.innerHTML=''; hide();
+  if(!allQ.length) return;
+  for(let s=1;s<=qMax;s+=50){
+    const b=document.createElement('button');
+    b.type='button'; b.textContent=s;
+    b.onclick=()=>{from.value=s; $('toNum').value=Math.min(s+49,qMax); hide()};
+    list.appendChild(b);
+  }
 };
-$('rangeSelect').addEventListener('change',e=>{
-  if(!e.target.value) return;
-  const [f,t]=e.target.value.split('-');
-  $('fromNum').value=f;$('toNum').value=t;
-});
-['fromNum','toNum'].forEach(id=>$(id).addEventListener('input',sync));
+from.addEventListener('focus',()=>{from.select();show()});
+from.addEventListener('click',show);
+from.addEventListener('input',hide);
+from.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'||e.key==='Tab'&&e.shiftKey)hide()});
+$('toNum').addEventListener('focus',hide);
+document.addEventListener('pointerdown',e=>{if(e.target!==from&&!list.contains(e.target))hide()});
 const _al=applyLoadedQuestions;
 applyLoadedQuestions=function(){const r=_al.apply(this,arguments);try{buildRangeChips()}catch(e){}return r};
 const _sl=setLang;
@@ -3220,8 +3218,7 @@ const S=[
 ['u0','#dropZone','📄 Savollar faylini shu yerga sürib taşlang yoki bosib tanlang. Faqat .docx qöllab-quvvatlanadi; savol raqami, variantlar va töğri javob belgisi bölişi kerak.'],
 ['u1','#fileName','Fayl tanlangaç, nomi şu yerda körinadi (namunada: namuna_test.docx).'],
 ['u1','#loadInfo','Dastur faylni öqib, nêçta savol topganini körsatadi. Agar töğri javobi belgilanmagan savollar bölsa, ular haqida ogohlantiradi.'],
-['u1','.field-row','«Savol dan» va «Savol gaça»: fayldagi qaysi raqamli savollardan qaysigaça test tuzişni belgilang (masalan 1 dan 50 gaça).'],
-['u1','#rangeChips','⚡ Oraliqni tanlang: savollar 50 tadan guruhlarga bölingan (1–50, 51–100...). Röyxatdan tanlaganingizda «dan» va «gaça» özi töldiriladi; «Hammasi» — butun fayl. Oxirgi guruh qolgan savollar bilan tugaydi (masalan 501–510).'],
+['u1','.field-row','«Savol dan» va «Savol gaça»: «Savol dan» maydonini bossangiz, 1, 51, 101... röyxati çiqadi; birini tanlasangiz, «Savol gaça» özi töldiriladi (50 talik oraliq). İstasangiz, ikkalasiga ham özingiz son yozing.'],
 ['u1','#startBtn','▶ Testni boşlaş: tanlangan oraliqdagi savollar aralaştirilib, test boşlanadi. Fayl yuklanmaguça bu tugma özgarmaydi.'],
 ['u1','.random-row','🎲 Tasodifiy: kiritgan sonçalik savolni butun fayldan tasodifiy tanlab, test boşlaydi.'],
 ['q0','#qPanel .q-panel-title','Test boşlandi! Yuqorida test nomi: savollar soni va oraliq körsatilgan.'],
