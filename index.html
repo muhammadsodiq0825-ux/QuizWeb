@@ -3032,12 +3032,17 @@ function report(){
   if(many.length)chunks.push('<b>Bir nechta to‘g‘ri javob belgilangan ('+many.length+'):</b><br>'+many.map(n=>'#'+n).join(', '));
   if(none.length)chunks.push('<b>To‘g‘ri javob belgilanmagan ('+none.length+'):</b><br>'+none.map(n=>'#'+n).join(', '));
   if(!chunks.length)return null;
-  let note='';
-  if(many.length||none.length)note='<br><br>⚠ Javob belgisi xato bo‘lgan savollar testga kiritilmaydi. Bir nechta javob belgilangan bo‘lsa, dastur ularni to‘g‘ri javob sifatida qabul qila olmaydi; javob belgilanmagan bo‘lsa, savol javobsiz qoladi va foydalanuvchini chalg‘itishi mumkin. Bu xatolarni «Xatoliklarni to‘g‘irlash» tugmasi orqali tuzating.';
-  if(numbering.has)note+='<br><br>🔢 Dastur raqamlashni avtomatik tartiblaydi. Avval tuzatilgan DOCX faylni yuklab olib, qayta yuklang; shunda raqamlash xatolari ro‘yxatdan yo‘qoladi.';
+  const note='<br><br>👉 Xatoliklarni to‘g‘irlash uchun <b>«🛠 Xatoliklarni to‘g‘irlash»</b> tugmasini bosing.'
+    +(many.length||none.length?'<br>Javob belgisi xato savollar tuzatilmaguncha testga kiritilmaydi.':'');
   return {title:'⚠ Xatoliklar ro‘yxati',html:'<b>Fayldagi aniqlangan xatoliklar</b><br><br>'+chunks.join('<br><br>')+note};
 }
-function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
+function showReport(){
+  const r=report();if(!r)return;
+  if(!/\.docx$/i.test(currentName||''))return void dialog(r.html.split('<br><br>👉')[0]+'<br><br>Tuzatish faqat .docx faylda mumkin.',[['OK','p']]);
+  dialog(r.html,[['🛠 Xatoliklarni to‘g‘irlash','p',()=>openFixer()],['Yopish','s']]);
+}
+// raqamlashi tuzatilgan, lekin hali yuklab olinmagan bo‘lishi mumkin bo‘lgan fayllar
+const RN={set(n,v){try{v?localStorage.setItem('quizRenum:'+n,'1'):localStorage.removeItem('quizRenum:'+n)}catch(_){}this.m[n]=v},get(n){if(n in this.m)return this.m[n];try{return !!localStorage.getItem('quizRenum:'+n)}catch(_){return false}},m:{}};
 
 let awaitingRenumberUpload=false;
 
@@ -3054,22 +3059,6 @@ function getNumberingProblems(){
   return {source,missing,duplicate,outOfOrder,has:outOfOrder||missing.length>0||duplicate.length>0};
 }
 
-function showRenumberInstructions(fileName,count,buffer){
-  pendingCorrectedDocx={buffer,name:fileName};
-  const esc=v=>String(v).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-  const outName=esc(correctedFileName(fileName));
-  const inTg=document.documentElement.classList.contains('tg-app')||!!(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData);
-  const r=report();
-  const reportHtml=r?'<div style="text-align:left;margin-bottom:14px;padding:12px;border:1px solid #d99;border-radius:10px">'+r.html+'</div>':'';
-  const steps=inTg
-    ?`Testni hozir boshlashingiz mumkin. Faylning o‘zi kerak bo‘lsa, <b>«Botga yuborish»</b> tugmasini bosing — <b>${outName}</b> bot chatiga keladi.`
-    :`Testni hozir boshlashingiz mumkin. Faylning o‘zi kerak bo‘lsa, pastdagi tugma orqali <b>${outName}</b> ni yuklab oling.`;
-  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br>${steps}<div id="sendStatus" style="margin-top:12px;font-weight:600;word-break:break-word"></div>`;
-  const box=inTg
-    ?dialog(msg,[['📤 Botga yuborish','p',sendCorrectedToBot,true],['Yopish','s']])
-    :dialog(msg,[['Faylni yuklab olish','p',()=>browserDownload(buffer,fileName)],['Tushunarli','s']]);
-  const b=box.querySelector('button');if(b)b.id='sendCorrectedBtn';
-}
 handleFile=async function(file){
   awaitingRenumberUpload=false;
   if(!/\.(docx|pdf)$/i.test(file.name)){setInfo(t('errFile'),'err');return}
@@ -3081,21 +3070,7 @@ handleFile=async function(file){
     currentName=file.name;
     if(!applyLoadedQuestions())return;
 
-    // 1-bosqich: avval raqamlashni tekshiramiz va kerak bo‘lsa faqat
-    // raqamlari tuzatilgan DOCX tayyorlaymiz. Javob xatolari keyingi yuklashda chiqadi.
-    const numbering=getNumberingProblems();
-    if(/\.docx$/i.test(file.name)&&numbering.has){
-      let fixed=null;
-      try{fixed=await renumberDocxBuffer(originalBuf)}catch(e){console.warn(e)}
-      if(fixed&&fixed.changed){
-        await saveToDevice(file.name,fixed.buffer,fixed.buffer.byteLength);
-        setInfo(`✅ ${allQ.length} ta savol topildi. Raqamlar tartiblandi.`,'ok');
-        showRenumberInstructions(file.name,fixed.count,fixed.buffer);
-        return;
-      }
-    }
-
-    // 2-bosqich: raqamlar allaqachon to‘g‘ri. Endi faqat javob belgilari xatolari.
+    RN.set(file.name,false);
     await saveToDevice(file.name,originalBuf,originalBuf.byteLength);
     showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
@@ -3112,17 +3087,6 @@ loadSaved=async function(name){
     allQ=await parseFile(name,rec.buf);
     currentName=name;
     if(!applyLoadedQuestions())return;
-    const numbering=getNumberingProblems();
-    if(/\.docx$/i.test(name)&&numbering.has){
-      let fixed=null;
-      try{fixed=await renumberDocxBuffer(rec.buf)}catch(e){console.warn(e)}
-      if(fixed&&fixed.changed){
-        await saveToDevice(name,fixed.buffer,fixed.buffer.byteLength);
-        setInfo(`✅ ${allQ.length} ta savol topildi. Raqamlar tartiblandi.`,'ok');
-        showRenumberInstructions(name,fixed.count,fixed.buffer);
-        return;
-      }
-    }
     rememberLast(name);await refreshSaved(name);
     showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
@@ -3330,6 +3294,18 @@ async function openFixer(){
   let buf=LATEST[name];
   if(!buf){try{const rec=await Store.get(name);if(rec)buf=rec.buf}catch(_){}}
   if(!buf){dialog('Fayl topilmadi. Uni qayta yuklang.',[['OK','p']]);return}
+  try{
+    const fx=await renumberDocxBuffer(buf.slice(0));
+    if(fx.changed){
+      buf=fx.buffer;RN.set(name,true);
+      await saveToDevice(name,buf,buf.byteLength);
+      const fv=document.getElementById('fromNum').value,tv=document.getElementById('toNum').value;
+      allQ=await parseFile(name,buf);applyLoadedQuestions();
+      document.getElementById('fromNum').value=fv;document.getElementById('toNum').value=tv;
+      if(window.syncEditRow)window.syncEditRow();
+    }
+  }catch(e){console.warn(e)}
+  const renum=RN.get(name);
   const ctx={};let arr;
   try{arr=await parseDocx(buf.slice(0),ctx)}catch(e){dialog('❌ '+e.message,[['OK','p']]);return}
   const draft=arr.draft||[];
@@ -3343,18 +3319,19 @@ async function openFixer(){
 
   const o=document.createElement('div');o.className='fx';
   o.innerHTML='<div class="fx-h"><span>🛠 Xatoliklarni to‘g‘irlash</span><button type="button" class="fx-x">✕</button></div>'
-   +'<div class="fx-b"><div class="fx-note"></div>'
+   +'<div class="fx-b"><div class="fx-num" hidden style="margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#dcfce7;color:#166534;font-weight:600"></div><div class="fx-note"></div>'
    +'<div class="fx-add"><label>Xato javob belgilangan savol raqamini kiriting va to‘g‘ri javobni belgilang</label>'
    +'<div class="fx-row"><input type="text" inputmode="text" placeholder="Masalan: 12, 15, 20-25"><button type="button" class="fx-addb">➕ Qo‘shish</button></div><div class="fx-msg"></div></div>'
    +'<div class="fx-list"></div></div>'
    +'<div class="fx-f"><button type="button" class="fx-ok" disabled>💾 Faylga qo‘llash</button></div>';
   document.body.appendChild(o);
   const $=s=>o.querySelector(s);
-  $('.fx-note').textContent='Aniqlangan: '+nNone+' ta savolda javob belgilanmagan, '+nMany+' ta savolda bir nechta javob belgilangan. Belgilangan variantni bossangiz belgi olib tashlanadi; boshqa variantni bossangiz faqat o‘sha to‘g‘ri javob bo‘ladi. Belgi faylda mavjud usulda (# , rang, yozuv rangi va h.k.) qo‘yiladi.';
+  $('.fx-note').textContent='Javob belgilanmagan: '+nNone+' ta, bittadan ko‘p belgilangan: '+nMany+' ta savol. To‘g‘ri variant ustiga bosing — faqat o‘sha belgi qoladi, qolganlari o‘chiriladi.';
+  if(renum){const e=$('.fx-num');e.hidden=false;e.textContent='✅ Raqamlash xatosi bartaraf etildi: savollar 1 dan '+draft.length+' gacha tartiblandi.'}
 
   const changed=()=>[...state].filter(([q,s])=>!(s.sel.size===s.init.size&&[...s.sel].every(l=>s.init.has(l))));
   const status=(st)=>(st.kind==='manual'?'✏️ ':'')+(st.sel.size===1?'✅ Bitta javob tanlangan':st.sel.size>1?'⚠ '+st.sel.size+' ta javob belgilangan':'⛔ Javob belgilanmagan');
-  function updateFoot(){const n=changed().length,b=$('.fx-ok');b.disabled=!n;b.textContent=n?'💾 Faylga qo‘llash ('+n+')':'💾 Faylga qo‘llash'}
+  function updateFoot(){const n=changed().length,b=$('.fx-ok');b.disabled=!n&&!renum;b.textContent=n?'💾 Qo‘llash va yuklab olish ('+n+')':renum?'📥 Tuzatilgan faylni yuklab olish':'💾 Qo‘llash va yuklab olish'}
   function card(q){
     const st=state.get(q),c=document.createElement('div');c.className='fxc';c.id='fxq'+draft.indexOf(q);
     const h=document.createElement('div');h.className='fxh';
@@ -3368,7 +3345,7 @@ async function openFixer(){
       const lb=document.createElement('b');lb.textContent=L+')';
       const sp=document.createElement('span');sp.innerHTML=safeHTML(q.options[L]);
       r.append(lb,sp);
-      r.onclick=()=>{if(st.sel.has(L))st.sel.delete(L);else{st.sel.clear();st.sel.add(L)}c.replaceWith(card(q));updateFoot()};
+      r.onclick=()=>{if(st.sel.size===1&&st.sel.has(L))st.sel.clear();else{st.sel.clear();st.sel.add(L)}c.replaceWith(card(q));updateFoot()};
       c.append(r);
     });
     return c;
@@ -3377,7 +3354,13 @@ async function openFixer(){
     const L=$('.fx-list');L.textContent='';
     const list=draft.filter(q=>shown.has(q));
     if(!list.length){const e=document.createElement('div');e.className='fxe';e.textContent='✅ Avtomatik aniqlangan xatolik yo‘q. Noto‘g‘ri variant belgilangan savol bo‘lsa, raqamini yuqoriga kiriting.';L.append(e)}
-    list.forEach(q=>L.append(card(q)));updateFoot();
+    updateFoot();
+    [['none','⛔ To‘g‘ri javob belgilanmagan savollar'],['many','⚠ Bittadan ko‘p javob belgilangan savollar'],['manual','✏️ Qo‘lda qo‘shilgan savollar']].forEach(([k,title])=>{
+      const g=list.filter(q=>state.get(q).kind===k);if(!g.length)return;
+      const h=document.createElement('h3');h.style.cssText='margin:16px 0 8px;font-size:15px';h.textContent=title+' ('+g.length+')';
+      L.append(h,...g.map(card));
+    });
+    updateFoot();
   }
   function addNums(){
     const inp=$('.fx-add input'),msg=$('.fx-msg'),nums=fxNums(inp.value);
@@ -3421,6 +3404,7 @@ async function openFixer(){
       document.getElementById('fromNum').value=fv;document.getElementById('toNum').value=tv;
       if(window.syncEditRow)window.syncEditRow();
       showDone(ch.length,okN,out);
+      if(!ch.length||okN===ch.length)$('.fx-main').click();
     }catch(e){
       console.error(e);
       $('.fx-msg').textContent='❌ Xatolik: '+e.message;
@@ -3435,7 +3419,7 @@ async function openFixer(){
     const body=$('.fx-b');body.textContent='';
     const d=document.createElement('div');d.className='fxdone';
     const ic=document.createElement('div');ic.style.fontSize='44px';ic.textContent=okN===total?'✅':'⚠️';
-    const tt=document.createElement('b');tt.textContent=total+' ta savol faylda tuzatildi'+(okN<total?' ('+(total-okN)+' tasi to‘liq tekshiruvdan o‘tmadi)':'');
+    const tt=document.createElement('b');tt.textContent=(total?total+' ta savol faylda tuzatildi':'Raqamlash tuzatilgan fayl tayyor')+(okN<total?' ('+(total-okN)+' tasi to‘liq tekshiruvdan o‘tmadi)':'');
     const p=document.createElement('p');
     p.textContent=(inTg?'Tuzatilgan faylni bot chatiga yuborish uchun pastdagi tugmani bosing.':'Tuzatilgan faylni qurilmangizga yuklab olish uchun pastdagi tugmani bosing.')
       +(rem?' Hali tuzatilmagan xatoliklar bor — «Xatoliklar ro‘yxati» tugmasidan ko‘ring.':' Fayl qurilma xotirasida ham yangilandi.');
