@@ -2210,6 +2210,40 @@ async function renumberDocxBuffer(buf){
   return {buffer:out,count:index,changed:true};
 }
 
+// Cloudflare Worker /send endpoint. Deploy Worker.js and paste its public URL here.
+const QUIZ_WORKER_SEND_URL = 'https://YOUR-WORKER.workers.dev/send';
+let pendingCorrectedDocx = null;
+
+async function sendCorrectedToBot(){
+  const w=window.Telegram&&window.Telegram.WebApp;
+  if(!w||!w.initData){
+    if(pendingCorrectedDocx) downloadCorrectedDocx(pendingCorrectedDocx.buffer,pendingCorrectedDocx.name);
+    setInfo('Telegram Mini App topilmadi. Fayl brauzer orqali yuklab olindi.','ok');
+    return;
+  }
+  if(!pendingCorrectedDocx) return;
+  if(QUIZ_WORKER_SEND_URL.includes('YOUR-WORKER')){
+    setInfo('Cloudflare Worker manzilini QUIZ_WORKER_SEND_URL qatoriga kiriting.','err');
+    return;
+  }
+  const btn=document.getElementById('sendCorrectedBtn');
+  if(btn){btn.disabled=true;btn.textContent='Yuborilmoqda…'}
+  try{
+    const form=new FormData();
+    form.append('initData',w.initData);
+    form.append('file',new Blob([pendingCorrectedDocx.buffer],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),pendingCorrectedDocx.name.replace(/\.docx$/i,'')+'_raqamlangan.docx');
+    const response=await fetch(QUIZ_WORKER_SEND_URL,{method:'POST',body:form});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data.ok===false) throw new Error(data.description||data.error||'Telegramga yuborishda xatolik');
+    setInfo('✅ Chatdan yubordim. Tuzatilgan faylni bot chatidan yuklab oling.','ok');
+    if(btn)btn.textContent='✅ Chatdan yubordim';
+    try{w.showAlert('Chatdan yubordim! Tuzatilgan Word faylini bot chatidan yuklab oling.')}catch(_){}
+  }catch(e){
+    setInfo('❌ Fayl botga yuborilmadi: '+e.message,'err');
+    if(btn){btn.disabled=false;btn.textContent='Telegram chatidan yuklab olish'}
+  }
+}
+
 function downloadCorrectedDocx(buffer,name){
   const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
   const url=URL.createObjectURL(blob);
@@ -2961,28 +2995,24 @@ const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8
 function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
 function reset(){allQ=[];currentName=null;lockStart()}
 function report(){
-  if(awaitingRenumberUpload)return null;
   const d=allQ.draft||[];if(!d.length)return null;
   const nums=f=>d.filter(f).map(q=>Number(q.sourceNum)||Number(q.num)||0).sort((a,b)=>a-b);
-  const many=nums(q=>q.marks.length>1);
-  const none=nums(q=>!q.marks.length);
-  const T={
-    uz:['Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan',
-        'Bu savollar javob belgilari to‘g‘rilanmaguncha testga kiritilmaydi. Word faylining o‘zida har bir savol uchun faqat bitta to‘g‘ri javobni belgilang yoki javob belgilang. So‘ng tuzatilgan faylni qayta yuklang.',
-        'Xatoliklar ro‘yxati'],
-    ru:['Отмечено несколько правильных ответов','Не отмечен правильный ответ',
-        'Эти вопросы не будут включены в тест, пока отметки ответов не исправлены. В Word-файле отметьте ровно один правильный ответ для каждого вопроса и загрузите файл снова.',
-        'Список ошибок'],
-    en:['Multiple correct answers marked','No correct answer marked',
-        'These questions are excluded from the quiz until their answer marks are fixed. In the Word file, mark exactly one correct answer for each question, then upload it again.',
-        'Error list']
-  }[['ru','en'].includes(lang)?lang:'uz'];
-  const groups=[many,none];
-  const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
-  if(!body)return null;
-  return {title:T[3],html:'<b>⚠ '+T[3]+'</b>\n\n'+body+T[2]};
+  const many=nums(q=>q.marks.length>1), none=nums(q=>!q.marks.length);
+  const numbering=awaitingRenumberUpload?{has:false,missing:[],duplicate:[]}:getNumberingProblems();
+  const chunks=[];
+  if(numbering.has){
+    if(numbering.missing.length)chunks.push('<b>Raqamlari tushib qolgan:</b><br>'+numbering.missing.map(n=>'#'+n).join(', '));
+    if(numbering.duplicate.length)chunks.push('<b>Takrorlangan raqamlar:</b><br>'+numbering.duplicate.map(n=>'#'+n).join(', '));
+    if(numbering.outOfOrder&&!numbering.missing.length&&!numbering.duplicate.length)chunks.push('<b>Savollar ketma-ketligi buzilgan.</b>');
+  }
+  if(many.length)chunks.push('<b>Bir nechta to‘g‘ri javob belgilangan ('+many.length+'):</b><br>'+many.map(n=>'#'+n).join(', '));
+  if(none.length)chunks.push('<b>To‘g‘ri javob belgilanmagan ('+none.length+'):</b><br>'+none.map(n=>'#'+n).join(', '));
+  if(!chunks.length)return null;
+  let note='';
+  if(many.length||none.length)note='<br><br>⚠ Javob belgisi xato bo‘lgan savollar testga kiritilmaydi. Bir nechta javob belgilangan bo‘lsa, dastur ularni to‘g‘ri javob sifatida qabul qila olmaydi; javob belgilanmagan bo‘lsa, savol javobsiz qoladi va foydalanuvchini chalg‘itishi mumkin. Bu xatolarni Word faylining o‘zida tuzating.';
+  if(numbering.has)note+='<br><br>🔢 Dastur raqamlashni avtomatik tartiblaydi. Avval tuzatilgan DOCX faylni yuklab olib, qayta yuklang; shunda raqamlash xatolari ro‘yxatdan yo‘qoladi.';
+  return {title:'⚠ Xatoliklar ro‘yxati',html:'<b>Fayldagi aniqlangan xatoliklar</b><br><br>'+chunks.join('<br><br>')+note};
 }
-
 function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
 
 let awaitingRenumberUpload=false;
@@ -3001,19 +3031,19 @@ function getNumberingProblems(){
 }
 
 function showRenumberInstructions(fileName,count,buffer){
-  downloadCorrectedDocx(buffer,fileName);
-  const safeName=String(fileName).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-  const msg=`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>
-    Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.
-    Raqamlari tuzatilgan yangi Word fayli yuklab olindi.<br><br>
-    <b>Keyingi qadamlar:</b><br>
-    1. Yuklab olingan <b>${safeName.replace(/\.docx$/i,'')}_raqamlangan.docx</b> faylini ochib, raqamlarni tekshiring.<br>
-    2. Dasturdagi eski fayl nusxasini <b>O‘chirish</b> tugmasi orqali olib tashlang (agar saqlangan bo‘lsa).<br>
-    3. Yangi, raqamlari tuzatilgan DOCX faylni dasturga qayta yuklang.<br><br>
-    Shundan keyingina dastur javob belgilari xatolarini ko‘rsatadi. Birinchi yuklashda testni boshlamang; yangi faylni qayta yuklang.`;
-  dialog(msg,[['Tushunarli','p']]);
+  pendingCorrectedDocx={buffer,name:fileName};
+  const safeName=String(fileName).replace(/[&<>\"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const isTelegram=!!(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData);
+  const r=report();
+  const reportHtml=r?'<div style="text-align:left;margin-bottom:14px;padding:12px;border:1px solid #d99;border-radius:10px">'+r.html+'</div>':'';
+  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br><b>Keyingi qadamlar:</b><br>1. Tuzatilgan <b>${safeName.replace(/\\.docx$/i,'')}_raqamlangan.docx</b> faylni quyidagi tugma orqali oling.<br>2. Bot chatidan faylni qurilmangizga yuklab oling.<br>3. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>4. Yangi DOCX faylni dasturga qayta yuklang.<br><br>Shundan keyin raqamlash xatolari ko‘rsatilmaydi; faqat javob belgilari xatolari qoladi.`;
+  const box=dialog(msg,[[isTelegram?'Telegram chatidan yuklab olish':'Faylni yuklab olish','p',sendCorrectedToBot],['Tushunarli','s']]);
+  const b=box.querySelector('button');if(b)b.id='sendCorrectedBtn';
+  if(!isTelegram){
+    // Oddiy brauzerda yuklash; Telegram ichida esa faqat bot chatiga yuboriladi.
+    if(b)b.onclick=()=>{box.remove();downloadCorrectedDocx(buffer,fileName)};
+  }
 }
-
 handleFile=async function(file){
   awaitingRenumberUpload=false;
   if(!/\.(docx|pdf)$/i.test(file.name)){setInfo(t('errFile'),'err');return}
@@ -3039,7 +3069,8 @@ handleFile=async function(file){
       // Birinchi bosqichda asl faylni avtomatik saqlamaymiz.
       startBtn.disabled=true;
       document.getElementById('randomBtn').disabled=true;
-      setInfo(`🔢 ${allQ.length} ta savol raqamlari tuzatildi. Yangi faylni yuklab olib, qayta yuklang.`, 'ok');
+      setInfo(`🔢 ${allQ.length} ta savol aniqlandi. Raqamlash va javob belgilari tekshirildi.`, 'ok');
+      awaitingRenumberUpload=false;
       showRenumberInstructions(file.name,fixed.count,fixed.buffer);
       return;
     }
@@ -3070,7 +3101,8 @@ loadSaved=async function(name){
         setInfo(`⚠ ${allQ.length} ta savol topildi, ammo raqamlashni xavfsiz yangilash tasdiqlanmadi.`, 'err');
         return;
       }
-      setInfo('🔢 Raqamlash tuzatildi. Yangi faylni yuklab olib, eski nusxani o‘chirib, yangisini qayta yuklang.','ok');
+      setInfo('🔢 Raqamlash tuzatildi. Yangi faylni olib, qayta yuklang.','ok');
+      awaitingRenumberUpload=false;
       showRenumberInstructions(name,fixed.count,fixed.buffer);
       return;
     }
