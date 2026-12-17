@@ -433,10 +433,10 @@ body.result-mode .option-row.opt-skipped:hover{background:var(--amber-bg)}
 </style>
 <style>
 /* ── Telegram Mini App (fullscreen): tugmalar bilan tösilmaslik ── */
-.range-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 14px;max-height:104px;overflow:auto}
-.range-chips .rc-l{font-size:12px;color:var(--sub);font-weight:600;margin-right:2px}
-.range-chips .rc{border:1.5px solid var(--border);background:#fff;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700;color:var(--accent);cursor:pointer}
-.range-chips .rc.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.range-pick{margin:0 0 14px}
+.range-pick label{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-bottom:5px}
+.range-pick select{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;color:var(--text);background:#fff;outline:none}
+.range-pick select:focus{border-color:var(--accent)}
 @media(max-width:560px){
   .random-row{flex-wrap:wrap;justify-content:center}
   .random-row .btn-random{flex:1 1 100%;width:100%;white-space:nowrap}
@@ -844,7 +844,7 @@ async function panel(){
       </label>
     </div>
 
-    <div class="range-chips" id="rangeChips" style="display:none"></div>
+    <div class="range-pick" id="rangeChips" style="display:none"><label for="rangeSelect"></label><select id="rangeSelect"></select></div>
     <div class="load-info" id="loadInfo"></div>
     <button class="btn-primary" id="startBtn" disabled data-i="startBtn">▶ Testni boşlaş</button>
 
@@ -3133,6 +3133,12 @@ selectAnswer=function(idx,l){
   const q=quizQ[idx],ok=l===q.correct;
   markOpt(idx,q.correct,'opt-correct');if(!ok)markOpt(idx,l,'opt-wrong');
   ['nav','mnav'].forEach(p=>{const b=document.getElementById(p+'-'+idx);if(b){b.classList.remove('answered');b.classList.add(ok?'nav-correct':'nav-wrong')}});
+  if(Object.keys(answers).length===quizQ.length){
+    const run=quizQ;
+    stopTimer();
+    // oxirgi javobning rangi ko'rinib olishi uchun biroz kutamiz
+    setTimeout(()=>{if(quizQ===run&&!finished&&document.body.classList.contains('quiz-active'))confirmFinish()},900);
+  }
 };
 </script>
 <script>
@@ -3150,26 +3156,32 @@ selectAnswer=function(idx,l){
 
 <script>
 (function(){
-const LB={uz:['Tez tanlaş:','Hammasi'],ru:['Быстрый выбор:','Все'],en:['Quick pick:','All']};
+const LB={uz:['Oraliqni tanlang:','Hammasi','— Oraliq —'],ru:['Выберите диапазон:','Все','— Диапазон —'],en:['Pick a range:','All','— Range —']};
 const $=id=>document.getElementById(id);
 function sync(){
-  const f=+$('fromNum').value,t=+$('toNum').value;
-  document.querySelectorAll('#rangeChips .rc').forEach(b=>b.classList.toggle('on',+b.dataset.f===f&&+b.dataset.t===t));
+  const sel=$('rangeSelect'), v=$('fromNum').value+'-'+$('toNum').value;
+  // qo'lda boshqa son kiritilsa, "— Oraliq —" turadi
+  sel.value=[...sel.options].some(o=>o.value===v)?v:'';
 }
 window.buildRangeChips=function(){
-  const box=$('rangeChips'); if(!box) return;
-  box.innerHTML='';
+  const box=$('rangeChips'), sel=$('rangeSelect'); if(!box) return;
+  sel.innerHTML='';
   const lo=1, hi=qMax;
   if(!allQ.length||hi<lo){box.style.display='none';return}
-  box.style.display='flex';
+  box.style.display='block';
   const l=LB[lang]||LB.uz;
-  const add=(txt,f,t)=>{const b=document.createElement('button');b.type='button';b.className='rc';b.textContent=txt;b.dataset.f=f;b.dataset.t=t;
-    b.onclick=()=>{$('fromNum').value=f;$('toNum').value=t;sync()};box.appendChild(b)};
-  const sp=document.createElement('span');sp.className='rc-l';sp.textContent=l[0];box.appendChild(sp);
-  add(l[1],lo,hi);
-  for(let s=lo;s<=hi;s+=50) add(s+'–'+Math.min(s+49,hi),s,Math.min(s+49,hi));
+  box.querySelector('label').textContent=l[0];
+  const add=(txt,v)=>sel.add(new Option(txt,v));
+  add(l[2],'');
+  for(let s=lo;s<=hi;s+=50){const e=Math.min(s+49,hi);add(s+'–'+e,s+'-'+e)}
+  if(hi>50) add(l[1]+' ('+lo+'–'+hi+')',lo+'-'+hi);
   sync();
 };
+$('rangeSelect').addEventListener('change',e=>{
+  if(!e.target.value) return;
+  const [f,t]=e.target.value.split('-');
+  $('fromNum').value=f;$('toNum').value=t;
+});
 ['fromNum','toNum'].forEach(id=>$(id).addEventListener('input',sync));
 const _al=applyLoadedQuestions;
 applyLoadedQuestions=function(){const r=_al.apply(this,arguments);try{buildRangeChips()}catch(e){}return r};
@@ -3209,7 +3221,7 @@ const S=[
 ['u1','#fileName','Fayl tanlangaç, nomi şu yerda körinadi (namunada: namuna_test.docx).'],
 ['u1','#loadInfo','Dastur faylni öqib, nêçta savol topganini körsatadi. Agar töğri javobi belgilanmagan savollar bölsa, ular haqida ogohlantiradi.'],
 ['u1','.field-row','«Savol dan» va «Savol gaça»: fayldagi qaysi raqamli savollardan qaysigaça test tuzişni belgilang (masalan 1 dan 50 gaça).'],
-['u1','#rangeChips','⚡ Tez tanlaş: savollar 50 tadan guruhlarga bölinadi (1–50, 51–100...). Bosganingizda «dan» va «gaça» özi töldiriladi; «Hammasi» — butun fayl. Oxirgi guruh qolgan savollar bilan tugaydi (masalan 501–510).'],
+['u1','#rangeChips','⚡ Oraliqni tanlang: savollar 50 tadan guruhlarga bölingan (1–50, 51–100...). Röyxatdan tanlaganingizda «dan» va «gaça» özi töldiriladi; «Hammasi» — butun fayl. Oxirgi guruh qolgan savollar bilan tugaydi (masalan 501–510).'],
 ['u1','#startBtn','▶ Testni boşlaş: tanlangan oraliqdagi savollar aralaştirilib, test boşlanadi. Fayl yuklanmaguça bu tugma özgarmaydi.'],
 ['u1','.random-row','🎲 Tasodifiy: kiritgan sonçalik savolni butun fayldan tasodifiy tanlab, test boşlaydi.'],
 ['q0','#qPanel .q-panel-title','Test boşlandi! Yuqorida test nomi: savollar soni va oraliq körsatilgan.'],
