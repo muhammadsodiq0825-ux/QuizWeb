@@ -1768,9 +1768,9 @@ function parseMultiColumnTable(tbl){
   for(const b of blocks){
     if(b.opts.length<2) continue;
     const ci=resolveCorrect(b.opts);
-    if(ci<0){ PARSE_SKIPPED.push(b.num||0); continue; }
+    
     const qt=b.rich.includes('<img ')?b.rich:b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
-    const q={num:b.num,text:qt,richText:qt,options:{},order:[],correct:LETTERS[ci]};
+    const q={num:b.num,text:qt,richText:qt,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(b.opts,ci,LETTERS)};
     b.opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.disp||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
     questions.push(q);
   }
@@ -1838,8 +1838,8 @@ function parseLinesFromNodes(nodes){
   for(const b of blocks){
     if(b.opts.length<2) continue;
     const ci=resolveCorrect(b.opts);
-    if(ci<0){ PARSE_SKIPPED.push(b.num||0); continue; }
-    const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:b.opts[ci].letter};
+    
+    const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:ci<0?'':b.opts[ci].letter,...qMeta(b.opts,ci,b.opts.map(o=>o.letter))};
     b.opts.forEach(o=>{ q.options[o.letter]=o.disp; q.order.push(o.letter); });
     questions.push(q);
   }
@@ -2031,9 +2031,9 @@ function buildUnlabeled(items){
     if(b.opts.length<2) continue;
     const opts=b.opts.slice(0,LETTERS.length);
     const ci=resolveCorrect(opts);
-    if(ci<0){ skipped.push(b.num); continue; }
+    
     const text=b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
-    const q={num:b.num,text,richText:text,options:{},order:[],correct:LETTERS[ci]};
+    const q={num:b.num,text,richText:text,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(opts,ci,LETTERS)};
     opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.text||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
     questions.push(q);
   }
@@ -2101,17 +2101,15 @@ async function parseDocx(file){
   try{
     let r=tables.length?parseUnlabeledTables(tables):{questions:[],skipped:[]};
     if(r.questions.length===0) r=parseUnlabeledParagraphs(body);
-    const oc=allQuestions.length, nc=r.questions.length;
-    if(nc>0 && (oc===0 || (nc>oc*1.25 && nc-oc>=3))){
+    const oc=allQuestions.filter(q=>q.correct).length, nc=r.questions.filter(q=>q.correct).length;
+    if((nc>0 && (oc===0 || (nc>oc*1.25 && nc-oc>=3))) || (!allQuestions.length && r.questions.length)){
       allQuestions=r.questions; skippedNums=r.skipped;
     }
   }catch(err){ console.warn('Harfsiz format tahlili xatosi:',err); }
 
   // 4) Raqamlash
   allQuestions.forEach((q,i)=>{ if(!q.num) q.num=i+1; });
-  skippedNums=skippedNums.filter(n=>n>0).sort((a,b)=>a-b);
-  allQuestions.skippedNums=skippedNums;
-  return allQuestions;
+  return fromDraft(allQuestions);
 }
 
 // ════════════════════════════════════════════════
@@ -2506,9 +2504,9 @@ const Store=(function(){
     }));
   }
   return {
-    put(name,buf,meta){
+    put(name,buf,meta,data){
       return run([F,M],'readwrite',tx=>{
-        tx.objectStore(F).put({name,buf});
+        tx.objectStore(F).put(data?{name,buf,data}:{name,buf});
         tx.objectStore(M).put(meta);
       });
     },
@@ -2592,16 +2590,7 @@ document.getElementById('savedDel').addEventListener('click',async()=>{
   await refreshSaved('');
 });
 
-// Sayt ochilganda: oxirgi ishlatilgan fayl avtomatik yuklanadi
-(async function initSaved(){
-  try{
-    await refreshSaved('');
-    if(!savedMetas.length) return;
-    const last=recallLast();
-    const pick=savedMetas.find(m=>m.name===last)||savedMetas[0];
-    await loadSaved(pick.name);
-  }catch(e){ console.warn(e); }
-})();
+
 
 // ════════════════════════════════════════════════
 //  SWIPE TO CLOSE mob-stats  (avval noto'g'ri joyda turgani uchun ishlamagan edi)
@@ -2637,6 +2626,246 @@ document.getElementById('savedDel').addEventListener('click',async()=>{
   });
 })();
 </script>
+<style>
+.qx{position:fixed;inset:0;z-index:5000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:calc(12px + var(--tg-top,0px)) 10px 12px}
+.qx>div{background:#fff;color:#0f172a;border-radius:14px;padding:16px;width:100%;max-width:720px;max-height:100%;overflow:auto;white-space:pre-line}
+.qx button,#editBtn{border:0;border-radius:9px;padding:10px 14px;margin:4px;font-weight:700;cursor:pointer;background:#e2e8f0;color:#0f172a}
+.qx button.p,#editBtn{background:#1d4ed8;color:#fff}
+#editBtn{width:100%;margin:0 0 8px}#editBtn[hidden]{display:none}
+.qx .eq{border:1px solid #cbd5e1;border-radius:10px;padding:8px;margin:8px 0}.qx .bad{border:2px solid #dc2626}
+.qx .eo{padding:7px 9px;border:2px solid transparent;border-radius:8px;cursor:pointer}
+.qx .on{border-color:#16a34a}.qx .s-rang{background:#fde047}.qx .s-matn{color:#dc2626}.qx .s-qalin{font-weight:800}.qx .s-belgi:before{content:"# "}
+.qx img{max-width:100%}
+.qx .bar{position:sticky;top:-16px;background:#fff;padding:6px 0;white-space:normal}
+</style>
+<script>
+// ══ PDF, xatolarni tahrirlash, natija rejimi ══
+const X=(k,...a)=>{const d={
+ ed:['🛠 Tahrirlash va to‘g‘irlash','🛠 Редактировать и исправить','🛠 Edit and fix'],
+ warn:['⚠ Faylda xatoliklar bor:','⚠ В файле есть ошибки:','⚠ The file has errors:'],
+ none:['To‘g‘ri javob belgilanmagan','Без отмеченного ответа','No correct answer marked'],
+ many:['Bir nechta javob belgilangan','Отмечено несколько ответов','Several answers marked'],
+ num:['Raqamlash xatosi','Ошибки нумерации','Numbering errors'],
+ mix:['Belgilash usuli har xil','Разные способы отметки','Mixed marking styles'],
+ ask:['Xatoliklarni to‘g‘irlashni istaysizmi?','Хотите исправить ошибки?','Do you want to fix them?'],
+ yes:['Ha','Да','Yes'],no:['Yo‘q','Нет','No'],
+ fix:['🔢 Raqamlarni to‘g‘irlash','🔢 Исправить номера','🔢 Fix numbering'],
+ uni:['🎨 Bir xil belgilash','🎨 Единый стиль','🎨 Unify marks'],
+ bad:['Faqat xatolar / hammasi','Только ошибки / все','Errors only / all'],
+ save:['💾 Saqlash','💾 Сохранить','💾 Save'],close:['Bekor qilish','Отмена','Cancel'],
+ fail:['Saqlab bo‘lmadi. O‘zgarishlar faqat sahifa yopilguncha turadi.','Не удалось сохранить. Изменения только до закрытия страницы.','Could not save. Changes last until the page is closed.'],
+ when:['Testning natijasi qachon ko‘rsatilsin?','Когда показывать результат?','When should results be shown?'],
+ end:['Oxirida','В конце','At the end'],now:['Belgilanishi bilanoq','Сразу после ответа','Immediately'],
+ scan:['PDF ichida matn topilmadi (skanerlangan rasm bo‘lishi mumkin).','В PDF нет текста (возможно, скан).','No text in this PDF (it may be a scan).']};
+ return d[k][Math.max(0,['uz','ru','en'].indexOf(lang))]};
+
+function qMeta(opts,ci,L){
+  const tests=[['belgi',o=>o.explicit],['rang',o=>o.marks.hl>0||o.marks.cellShd],['matn',o=>o.marks.color>0],['qalin',o=>o.marks.bold>0&&o.marks.bold>=o.marks.total*.6]];
+  const hit=f=>opts.map((o,i)=>f(o)?i:-1).filter(i=>i>=0);
+  let set=hit(o=>tests[0][1](o)||tests[1][1](o));
+  if(!set.length)set=hit(tests[2][1]); if(!set.length)set=hit(tests[3][1]);
+  if(ci>=0&&set.length<2)set=[ci];
+  const t=set.length&&tests.find(x=>x[1](opts[ci>=0?ci:set[0]]));
+  return {marks:set.map(i=>L[i]),style:t?t[0]:''};
+}
+function fromDraft(draft){
+  draft.forEach((q,i)=>{if(!q.num)q.num=i?draft[i-1].num+1:1});
+  const a=draft.filter(q=>q.correct);
+  a.draft=draft; a.skippedNums=draft.filter(q=>!q.correct).map(q=>q.num).sort((x,y)=>x-y);
+  return a;
+}
+function problems(d){
+  const c={}; d.forEach(q=>{if(q.style)c[q.style]=(c[q.style]||0)+1});
+  return {none:d.filter(q=>!q.marks.length).length, many:d.filter(q=>q.marks.length>1).length,
+    num:d.filter((q,i)=>i&&q.num!==d[i-1].num+1).length,
+    mix:Object.keys(c).length>1?Object.keys(c).length:0,
+    main:Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'rang'};
+}
+const hasErr=p=>p.none||p.many||p.num||p.mix;
+function dialog(html,buttons){
+  const o=document.createElement('div');o.className='qx';
+  o.innerHTML='<div><div>'+html+'</div></div>';
+  buttons.forEach(([label,cls,fn])=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>{o.remove();fn&&fn()};o.firstChild.appendChild(b)});
+  document.body.appendChild(o);return o;
+}
+function openEditor(){
+  if(!allQ.draft)return;
+  const name=currentName, d=allQ.draft.map(q=>({...q,marks:[...q.marks]}));
+  let only=hasErr(problems(d))>0;
+  const o=dialog('',[]), box=o.firstChild;
+  const btn=(p,label,fn,cls)=>{const b=document.createElement('button');b.textContent=label;b.className=cls||'';b.onclick=fn;p.appendChild(b)};
+  function draw(){
+    const top=box.scrollTop,p=problems(d);box.innerHTML='';
+    const bar=document.createElement('div');bar.className='bar';box.appendChild(bar);
+    btn(bar,X('save'),save,'p');btn(bar,X('close'),()=>o.remove());
+    if(p.num)btn(bar,X('fix')+' ('+p.num+')',()=>{d.forEach((q,i)=>{if(i)q.num=d[i-1].num+1});draw()});
+    if(p.mix)btn(bar,X('uni'),()=>{d.forEach(q=>{if(q.style)q.style=p.main});draw()});
+    btn(bar,X('bad'),()=>{only=!only;draw()});
+    d.forEach((q,i)=>{
+      const numErr=i&&q.num!==d[i-1].num+1, bad=q.marks.length!==1||numErr;
+      if(only&&!bad&&!q.touched)return;
+      const c=document.createElement('div');c.className='eq'+(bad?' bad':'');
+      c.innerHTML='<b>#'+q.num+'.</b> '+safeHTML(q.text);
+      q.order.forEach(l=>{
+        const r=document.createElement('div'),on=q.marks.includes(l);
+        r.className='eo'+(on?' on s-'+(q.style||p.main):'');r.innerHTML=safeHTML(q.options[l]);
+        r.onclick=()=>{
+          if(on)q.marks=q.marks.filter(x=>x!==l);
+          else q.marks=q.marks.length>1?[...q.marks,l]:[l];
+          if(!q.style)q.style=p.main;
+          q.correct=q.marks.length===1?q.marks[0]:'';q.touched=true;draw();
+        };
+        c.appendChild(r);
+      });
+      box.appendChild(c);
+    });
+    box.scrollTop=top;
+  }
+  async function save(){
+    d.forEach(q=>delete q.touched);
+    allQ=fromDraft(d);o.remove();applyLoadedQuestions();
+    try{
+      const rec=await Store.get(name), m=(await Store.list()).find(x=>x.name===name);
+      if(!rec||!m)throw new Error('yo‘q');
+      await Store.put(name,rec.buf,{...m,count:allQ.length},d);
+      await refreshSaved(name);
+    }catch(e){dialog(X('fail'),[['OK','p']])}
+  }
+  draw();
+}
+
+// ── PDF ──
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function pdfLines(buf){
+  if(!window.pdfjsLib)await new Promise((res,rej)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=res;s.onerror=()=>{s.remove();rej(new Error('pdf.js yuklanmadi (internet?)'))};document.head.appendChild(s)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:buf.slice(0),isEvalSupported:false}).promise, lines=[];
+  for(let n=1;n<=doc.numPages;n++){
+    const page=await doc.getPage(n), vp=page.getViewport({scale:1.5});
+    const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+    const g=cv.getContext('2d',{willReadFrequently:true});
+    await page.render({canvasContext:g,viewport:vp}).promise;
+    const items=(await page.getTextContent()).items.filter(it=>it.str.trim()).map(it=>{
+      const m=pdfjsLib.Util.transform(vp.transform,it.transform),h=Math.hypot(m[2],m[3])||12,w=it.width*1.5;
+      const px=g.getImageData(m[4],m[5]-h*.8,Math.max(1,w),Math.max(1,h)).data;
+      let sat=0;for(let i=0;i<px.length;i+=4)if(Math.max(px[i],px[i+1],px[i+2])-Math.min(px[i],px[i+1],px[i+2])>35)sat++;
+      let font='';try{font=page.commonObjs.get(it.fontName).name||''}catch(e){}
+      const f=sat/(px.length/4);
+      return {s:it.str,x:m[4],y:m[5],w,h,hl:f>.4,color:f>.04&&f<=.4,bold:/bold|black|heavy/i.test(font)};
+    }).sort((a,b)=>Math.abs(a.y-b.y)>5?a.y-b.y:a.x-b.x);
+    let L=null;
+    for(const it of items){
+      const gap=L?it.x-L.end:0;
+      if(!L||Math.abs(it.y-L.y)>5||(gap>25&&/^\s*[#*+]?\s*[A-Da-d]\s*[).]/.test(it.s))){L={y:it.y,end:it.x,parts:[],s:''};lines.push(L)}
+      L.s+=(L.parts.length?(gap>18?'\t':gap>2?' ':''):'')+it.s;
+      L.end=it.x+it.w;L.parts.push(it);
+    }
+    cv.width=cv.height=0;
+  }
+  return lines;
+}
+async function parsePdf(buf){
+  const lines=await pdfLines(buf);
+  if(!lines.length)throw new Error(X('scan'));
+  const blocks=[];let cur=null;
+  const marks=ps=>{const m={total:0,hl:0,color:0,bold:0};ps.forEach(p=>{const n=p.s.replace(/\s/g,'').length;m.total+=n;['hl','color','bold'].forEach(k=>{if(p[k])m[k]+=n})});if(m.hl<m.total*.5)m.hl=0;if(m.color<m.total*.5)m.color=0;return m};
+  for(const l of lines){
+    const s=l.s.trim();
+    const q=s.match(/^(\d{1,4})(?:\s*[.)]|\t)\s*(.*)$/);
+    const o=s.match(/^([#*+✓✔→]?)\s*\(?([A-Da-dА-Г])\s*[).\t]\s*([#✓✔→]?)\s*(.*)$/);
+    const mk=s.match(CORRECT_RE);
+    if(q){cur={num:+q[1],text:q[2],opts:[]};blocks.push(cur)}
+    else if(!cur)continue;
+    else if(o)cur.opts.push({text:o[4],explicit:!!(o[1]||o[3]),parts:l.parts});
+    else if(mk)cur.opts.push({text:s.slice(mk[0].length),explicit:true,parts:l.parts});
+    else if(/^\d{1,4}$/.test(s))continue; // sahifa raqami
+    else if(cur.opts.length){const a=cur.opts[cur.opts.length-1];a.text+=' '+s;a.parts=a.parts.concat(l.parts)}
+    else cur.text+=' '+s;
+  }
+  fixNumbers(blocks);
+  return fromDraft(blocks.filter(b=>b.opts.length>=2).map(b=>{
+    const opts=b.opts.slice(0,8);opts.forEach(o=>o.marks=marks(o.parts));
+    const L='ABCDEFGH',ci=resolveCorrect(opts),options={},order=[];
+    opts.forEach((o,i)=>{options[L[i]]=o.text||'—';order.push(L[i])});
+    return {num:b.num,text:b.text.trim(),options,order,correct:ci<0?'':L[ci],...qMeta(opts,ci,L)};
+  }));
+}
+const parseFile=(name,buf)=>/\.pdf$/i.test(name)?parsePdf(buf):parseDocx(buf);
+const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8Array(a),y=new Uint8Array(b);return x.every((v,i)=>v===y[i])};
+
+function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
+function reset(){allQ=[];currentName=null;lockStart()}
+handleFile=async function(file){
+  if(!/\.(docx|pdf)$/i.test(file.name)){setInfo(t('errFile'),'err');return}
+  document.getElementById('fileName').textContent='📄 '+file.name;
+  reset();setInfo(t('loading'),'');
+  try{
+    const buf=await file.arrayBuffer();
+    let old=null;try{old=await Store.get(file.name)}catch(e){}
+    const edited=old&&old.data&&same(old.buf,buf)?old.data:null;
+    allQ=edited?fromDraft(edited):await parseFile(file.name,buf);
+    currentName=file.name;
+    applyLoadedQuestions();
+    if(!allQ.draft.length)return;
+    await saveToDevice(file.name,buf,file.size);
+    if(edited){try{const m=(await Store.list()).find(x=>x.name===file.name);await Store.put(file.name,buf,m,edited)}catch(e){}}
+    const p=problems(allQ.draft);
+    if(!edited&&hasErr(p))dialog(X('warn')+'\n'+['none','many','num','mix'].filter(k=>p[k]).map(k=>'• '+X(k)+': '+p[k]).join('\n')+'\n\n'+X('ask'),[[X('yes'),'p',openEditor],[X('no'),'']]);
+  }catch(e){setInfo('❌ '+e.message,'err')}
+};
+loadSaved=async function(name){
+  if(!name)return;
+  reset();setInfo(t('loading'),'');
+  try{
+    const rec=await Store.get(name);
+    if(!rec){await refreshSaved('');setInfo('','');return}
+    document.getElementById('fileName').textContent='📄 '+name;
+    allQ=rec.data?fromDraft(rec.data):await parseFile(name,rec.buf);
+    currentName=name;applyLoadedQuestions();rememberLast(name);await refreshSaved(name);
+  }catch(e){setInfo('❌ '+e.message,'err')}
+};
+(function(){
+  const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=openEditor;
+  loadInfo.after(b);
+  const sync=()=>{b.hidden=!(allQ.draft&&allQ.draft.length);b.textContent=X('ed')};
+  new MutationObserver(sync).observe(loadInfo,{childList:true});
+  document.querySelectorAll('.lang-btn').forEach(x=>x.addEventListener('click',sync));
+  fileInput.accept='.docx,.pdf';
+  I18N.uz.dropSub='.docx va .pdf formatlari qo‘llab-quvvatlanadi';I18N.ru.dropSub='Поддерживаются .docx и .pdf';I18N.en.dropSub='.docx and .pdf are supported';
+  I18N.uz.errFile='❌ Faqat .docx yoki .pdf fayl';I18N.ru.errFile='❌ Только .docx или .pdf';I18N.en.errFile='❌ Only .docx or .pdf';
+  applyI18n();
+})();
+
+// ── Natija rejimi ──
+let instant=false;
+const launch0=launchQuiz, select0=selectAnswer;
+launchQuiz=function(sel,label){
+  const go=v=>{instant=v;launch0(sel,label)};
+  if(document.getElementById('tourTip'))return go(false);
+  dialog(X('when'),[[X('end'),'p',()=>go(false)],[X('now'),'p',()=>go(true)]]);
+};
+selectAnswer=function(idx,l){
+  if(instant&&answers[idx])return;
+  select0(idx,l);
+  if(!instant||finished)return;
+  const q=quizQ[idx],ok=l===q.correct;
+  markOpt(idx,q.correct,'opt-correct');if(!ok)markOpt(idx,l,'opt-wrong');
+  ['nav','mnav'].forEach(p=>{const b=document.getElementById(p+'-'+idx);if(b){b.classList.remove('answered');b.classList.add(ok?'nav-correct':'nav-wrong')}});
+};
+</script>
+<script>
+// Sayt ochilganda: oxirgi ishlatilgan fayl avtomatik yuklanadi
+(async function initSaved(){
+  try{
+    await refreshSaved('');
+    if(!savedMetas.length) return;
+    const last=recallLast();
+    const pick=savedMetas.find(m=>m.name===last)||savedMetas[0];
+    await loadSaved(pick.name);
+  }catch(e){ console.warn(e); }
+})();
+</script>
+
 <script>
 (function(){
 const LB={uz:['Tez tanlaş:','Hammasi'],ru:['Быстрый выбор:','Все'],en:['Quick pick:','All']};
