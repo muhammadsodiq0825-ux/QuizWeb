@@ -2961,23 +2961,61 @@ const same=(a,b)=>{if(a.byteLength!==b.byteLength)return false;const x=new Uint8
 function lockStart(){startBtn.disabled=true;document.getElementById('randomBtn').disabled=true}
 function reset(){allQ=[];currentName=null;lockStart()}
 function report(){
+  if(awaitingRenumberUpload)return null;
   const d=allQ.draft||[];if(!d.length)return null;
-  const originalNum=q=>Number(q.sourceNum)||Number(q.num)||0;
-  const cnt={};d.forEach(q=>{const n=originalNum(q);cnt[n]=(cnt[n]||0)+1});
-  const max=d.reduce((m,q)=>Math.max(m,originalNum(q)),0),miss=[];
-  for(let k=1;k<=max&&k<=5000;k++)if(!cnt[k])miss.push(k);
-  const nums=f=>d.filter(f).map(originalNum).sort((a,b)=>a-b);
-  const T={uz:['Asl faylda tushib qolgan savol raqamlari','Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan','Javoblari 2 tadan kam','Raqami takrorlangan','Bu savollar testga kirmaydi (tushib qolgan va takrorlanganlardan tashqari, ularni faylda tekshiring). Faylni to‘g‘rilab, qayta yuklang.','PDF’dan o‘qishda xato bo‘lishi mumkin. Aniq natija uchun Word (.docx) faylini yuklang.','Xatoliklar ro‘yxati'],
-    ru:['Пропущенные номера в исходном файле','Отмечено несколько ответов','Не отмечен правильный ответ','Меньше двух ответов','Повторяющиеся номера','Вопросы с ошибками в ответах не попадут в тест. Исправьте файл и загрузите снова.','Чтение из PDF может давать ошибки. Для точности загрузите Word (.docx).','Список ошибок'],
-    en:['Missing question numbers in original file','Several answers marked','No correct answer marked','Fewer than 2 answers','Duplicate numbers','Questions with answer errors are left out of the test. Fix the file and upload it again.','PDF reading can make mistakes. For exact results upload the Word (.docx) file.','Error list']}[['ru','en'].includes(lang)?lang:'uz'];
-  const groups=[miss,nums(q=>q.marks.length>1),nums(q=>!q.marks.length),nums(q=>q.order.length<2),Object.keys(cnt).filter(k=>cnt[k]>1).map(Number)];
+  const nums=f=>d.filter(f).map(q=>Number(q.sourceNum)||Number(q.num)||0).sort((a,b)=>a-b);
+  const many=nums(q=>q.marks.length>1);
+  const none=nums(q=>!q.marks.length);
+  const T={
+    uz:['Bir nechta to‘g‘ri javob belgilangan','To‘g‘ri javob belgilanmagan',
+        'Bu savollar javob belgilari to‘g‘rilanmaguncha testga kiritilmaydi. Word faylining o‘zida har bir savol uchun faqat bitta to‘g‘ri javobni belgilang yoki javob belgilang. So‘ng tuzatilgan faylni qayta yuklang.',
+        'Xatoliklar ro‘yxati'],
+    ru:['Отмечено несколько правильных ответов','Не отмечен правильный ответ',
+        'Эти вопросы не будут включены в тест, пока отметки ответов не исправлены. В Word-файле отметьте ровно один правильный ответ для каждого вопроса и загрузите файл снова.',
+        'Список ошибок'],
+    en:['Multiple correct answers marked','No correct answer marked',
+        'These questions are excluded from the quiz until their answer marks are fixed. In the Word file, mark exactly one correct answer for each question, then upload it again.',
+        'Error list']
+  }[['ru','en'].includes(lang)?lang:'uz'];
+  const groups=[many,none];
   const body=groups.map((g,i)=>g.length?'<b>'+T[i]+' ('+g.length+'):</b>\n#'+g.join(', #')+'\n\n':'').join('');
   if(!body)return null;
-  return {title:T[7],html:'<b>⚠ '+T[7]+'</b>\n\n'+body+T[5]+(/\.pdf$/i.test(currentName||'')?'\n\n'+T[6]:'')};
+  return {title:T[3],html:'<b>⚠ '+T[3]+'</b>\n\n'+body+T[2]};
 }
+
 function showReport(){const r=report();if(r)dialog(r.html,[['OK','p']])}
 
+let awaitingRenumberUpload=false;
+
+function getNumberingProblems(){
+  const d=allQ.draft||[];
+  const source=d.map((q,i)=>Number(q.sourceNum)||Number(q.num)||i+1);
+  const counts=new Map();
+  source.forEach(n=>counts.set(n,(counts.get(n)||0)+1));
+  const max=Math.max(0,...source);
+  const missing=[];
+  for(let n=1;n<=max&&n<=5000;n++)if(!counts.has(n))missing.push(n);
+  const duplicate=[...counts.entries()].filter(([,c])=>c>1).map(([n])=>n);
+  const outOfOrder=source.some((n,i)=>n!==i+1);
+  return {source,missing,duplicate,outOfOrder,has:outOfOrder||missing.length>0||duplicate.length>0};
+}
+
+function showRenumberInstructions(fileName,count,buffer){
+  downloadCorrectedDocx(buffer,fileName);
+  const safeName=String(fileName).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const msg=`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>
+    Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.
+    Raqamlari tuzatilgan yangi Word fayli yuklab olindi.<br><br>
+    <b>Keyingi qadamlar:</b><br>
+    1. Yuklab olingan <b>${safeName.replace(/\.docx$/i,'')}_raqamlangan.docx</b> faylini ochib, raqamlarni tekshiring.<br>
+    2. Dasturdagi eski fayl nusxasini <b>O‘chirish</b> tugmasi orqali olib tashlang (agar saqlangan bo‘lsa).<br>
+    3. Yangi, raqamlari tuzatilgan DOCX faylni dasturga qayta yuklang.<br><br>
+    Shundan keyingina dastur javob belgilari xatolarini ko‘rsatadi. Birinchi yuklashda testni boshlamang; yangi faylni qayta yuklang.`;
+  dialog(msg,[['Tushunarli','p']]);
+}
+
 handleFile=async function(file){
+  awaitingRenumberUpload=false;
   if(!/\.(docx|pdf)$/i.test(file.name)){setInfo(t('errFile'),'err');return}
   document.getElementById('fileName').textContent='📄 '+file.name;
   reset();setInfo(t('loading'),'');
@@ -2986,23 +3024,34 @@ handleFile=async function(file){
     allQ=await parseFile(file.name,originalBuf);
     currentName=file.name;
     if(!applyLoadedQuestions())return;
-    let finalBuf=originalBuf, fixed=null;
-    if(/\.docx$/i.test(file.name)){
-      fixed=await renumberDocxBuffer(originalBuf);
-      if(fixed.changed && fixed.count===allQ.draft.length){
-        finalBuf=fixed.buffer;
-        setInfo(`✅ ${allQ.length} ta savol aniqlandi. DOCX ichidagi raqamlar 1–${fixed.count} qilib yangilandi. Tuzatilgan nusxa alohida yuklab olindi; asl fayl avtomatik ustidan yozilmaydi.`,'ok');
-        downloadCorrectedDocx(finalBuf,file.name);
-      }else if(fixed.changed){
-        console.warn('Raqamlash xavfsizlik tekshiruvi:',fixed.count,'DOCX savol qatori,',allQ.length,'parser savoli');
-        setInfo(`⚠ ${allQ.length} ta savol topildi, ammo DOCXdagi ${fixed.count} ta raqamlangan qator bilan mos kelmadi. Asl fayl o‘zgartirilmadi.`,'err');
+
+    // 1-bosqich: avval raqamlashni tekshiramiz va kerak bo‘lsa faqat
+    // raqamlari tuzatilgan DOCX tayyorlaymiz. Javob xatolari keyingi yuklashda chiqadi.
+    const numbering=getNumberingProblems();
+    if(/\.docx$/i.test(file.name)&&numbering.has){
+      awaitingRenumberUpload=true;
+      const fixed=await renumberDocxBuffer(originalBuf);
+      if(!fixed.changed||fixed.count!==allQ.draft.length){
+        awaitingRenumberUpload=false;
+        setInfo(`⚠ ${allQ.length} ta savol topildi, lekin DOCX ichidagi ${fixed.count} ta raqamlangan qator bilan moslik tasdiqlanmadi. Asl fayl o‘zgartirilmadi.`, 'err');
+        return;
       }
+      // Birinchi bosqichda asl faylni avtomatik saqlamaymiz.
+      startBtn.disabled=true;
+      document.getElementById('randomBtn').disabled=true;
+      setInfo(`🔢 ${allQ.length} ta savol raqamlari tuzatildi. Yangi faylni yuklab olib, qayta yuklang.`, 'ok');
+      showRenumberInstructions(file.name,fixed.count,fixed.buffer);
+      return;
     }
-    await saveToDevice(file.name,finalBuf,finalBuf.byteLength);
+
+    // 2-bosqich: raqamlar allaqachon to‘g‘ri. Endi faqat javob belgilari xatolari.
+    await saveToDevice(file.name,originalBuf,originalBuf.byteLength);
     showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
+
 loadSaved=async function(name){
+  awaitingRenumberUpload=false;
   if(!name)return;
   reset();setInfo(t('loading'),'');
   try{
@@ -3010,19 +3059,26 @@ loadSaved=async function(name){
     if(!rec){await refreshSaved('');setInfo('','');return}
     document.getElementById('fileName').textContent='📄 '+name;
     allQ=await parseFile(name,rec.buf);
-    if(!applyLoadedQuestions())return;
     currentName=name;
-    if(/\.docx$/i.test(name)){
+    if(!applyLoadedQuestions())return;
+    const numbering=getNumberingProblems();
+    if(/\.docx$/i.test(name)&&numbering.has){
+      awaitingRenumberUpload=true;
       const fixed=await renumberDocxBuffer(rec.buf);
-      if(fixed.changed && fixed.count===allQ.draft.length){
-        await saveToDevice(name,fixed.buffer,fixed.buffer.byteLength);
-        downloadCorrectedDocx(fixed.buffer,name);
-        setInfo(`✅ ${allQ.length} ta savol. Saqlangan DOCX raqamlari 1–${fixed.count} qilib yangilandi.`,'ok');
+      if(!fixed.changed||fixed.count!==allQ.draft.length){
+        awaitingRenumberUpload=false;
+        setInfo(`⚠ ${allQ.length} ta savol topildi, ammo raqamlashni xavfsiz yangilash tasdiqlanmadi.`, 'err');
+        return;
       }
+      setInfo('🔢 Raqamlash tuzatildi. Yangi faylni yuklab olib, eski nusxani o‘chirib, yangisini qayta yuklang.','ok');
+      showRenumberInstructions(name,fixed.count,fixed.buffer);
+      return;
     }
     rememberLast(name);await refreshSaved(name);
+    showReport();
   }catch(e){setInfo('❌ '+e.message,'err')}
 };
+
 (function(){
   const b=document.createElement('button');b.type='button';b.id='editBtn';b.hidden=true;b.onclick=showReport;
   loadInfo.after(b);
