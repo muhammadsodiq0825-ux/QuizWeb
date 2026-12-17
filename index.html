@@ -2122,7 +2122,7 @@ async function parseDocx(file){
 async function renumberDocxBuffer(buf){
   const zip=await JSZip.loadAsync(buf);
   const docFile=zip.file('word/document.xml');
-  if(!docFile) throw new Error(t('noDoc').replace(/^❌\\s*/, ''));
+  if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/, ''));
   const xmlText=await docFile.async('string');
   const xml=new DOMParser().parseFromString(xmlText,'application/xml');
   if(xml.getElementsByTagName('parsererror').length) throw new Error('DOCX XML o‘qilmadi');
@@ -2214,46 +2214,77 @@ async function renumberDocxBuffer(buf){
 const QUIZ_WORKER_SEND_URL = 'https://divine-frost-495e.fizikdasturchi.workers.dev/send';
 let pendingCorrectedDocx = null;
 
-async function sendCorrectedToBot(){
+const DOCX_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const BOT_CHAT_URL='https://t.me/Turkistan_Science_Bot';
+function correctedFileName(name){return String(name||'savollar.docx').replace(/\.docx$/i,'')+'_raqamlangan.docx'}
+
+// Tuzatilgan faylni bot chatiga yuboradi (Telegram Mini App ichida brauzerdagidek yuklab bo'lmaydi)
+async function sendCorrectedToBot(btn,box){
   const w=window.Telegram&&window.Telegram.WebApp;
-  if(!w||!w.initData){
-    if(pendingCorrectedDocx) downloadCorrectedDocx(pendingCorrectedDocx.buffer,pendingCorrectedDocx.name);
-    setInfo('Telegram Mini App topilmadi. Fayl brauzer orqali yuklab olindi.','ok');
-    return;
-  }
+  const status=box&&box.querySelector('#sendStatus');
+  const say=(m,bad)=>{
+    if(status){status.textContent=m;status.style.color=bad?'#c0392b':'#1a7f37'}
+    setInfo(m,bad?'err':'ok');
+  };
   if(!pendingCorrectedDocx) return;
-  if(QUIZ_WORKER_SEND_URL.includes('YOUR-WORKER')){
-    setInfo('Cloudflare Worker manzilini QUIZ_WORKER_SEND_URL qatoriga kiriting.','err');
+  if(!w||!w.initData){
+    if(document.documentElement.classList.contains('tg-app')){
+      say('❌ Mini App ma’lumoti (initData) yo‘q. Dasturni bot ichidagi tugma yoki havola orqali qayta oching.',true);
+    }else{
+      browserDownload(pendingCorrectedDocx.buffer,pendingCorrectedDocx.name);
+      say('Fayl brauzer orqali yuklab olindi.');
+    }
     return;
   }
-  const btn=document.getElementById('sendCorrectedBtn');
+  if(QUIZ_WORKER_SEND_URL.includes('YOUR-WORKER')){
+    say('❌ Cloudflare Worker manzili QUIZ_WORKER_SEND_URL qatoriga kiritilmagan.',true);
+    return;
+  }
+  const label=btn?btn.textContent:'';
   if(btn){btn.disabled=true;btn.textContent='Yuborilmoqda…'}
+  say('⏳ Fayl bot chatiga yuborilmoqda…');
+  if(status)status.style.color='inherit';
+  const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),60000);
   try{
     const form=new FormData();
     form.append('initData',w.initData);
-    form.append('file',new Blob([pendingCorrectedDocx.buffer],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),pendingCorrectedDocx.name.replace(/\.docx$/i,'')+'_raqamlangan.docx');
-    const response=await fetch(QUIZ_WORKER_SEND_URL,{method:'POST',body:form});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok||data.ok===false) throw new Error(data.description||data.error||'Telegramga yuborishda xatolik');
-    setInfo('✅ Chatdan yubordim. Tuzatilgan faylni bot chatidan yuklab oling.','ok');
-    if(btn)btn.textContent='✅ Chatdan yubordim';
-    try{w.showAlert('Chatdan yubordim! Tuzatilgan Word faylini bot chatidan yuklab oling.')}catch(_){}
+    form.append('file',new Blob([pendingCorrectedDocx.buffer],{type:DOCX_MIME}),correctedFileName(pendingCorrectedDocx.name));
+    const response=await fetch(QUIZ_WORKER_SEND_URL,{method:'POST',body:form,signal:ctl.signal});
+    const raw=await response.text();
+    let data={};try{data=JSON.parse(raw)}catch(_){}
+    if(!response.ok||data.ok===false){
+      throw new Error(data.error||data.description||raw.slice(0,160)||('HTTP '+response.status));
+    }
+    say('✅ Fayl bot chatiga yuborildi. Bot chatini ochib, faylni qurilmangizga yuklab oling.');
+    if(btn){
+      btn.textContent='💬 Bot chatini ochish';btn.disabled=false;
+      btn.onclick=()=>{try{w.openTelegramLink(BOT_CHAT_URL)}catch(_){try{w.close()}catch(__){}}};
+    }
+    try{w.showAlert('Fayl yuborildi! Bot chatidan faylni yuklab oling.')}catch(_){}
   }catch(e){
-    setInfo('❌ Fayl botga yuborilmadi: '+e.message,'err');
-    if(btn){btn.disabled=false;btn.textContent='Telegram chatidan yuklab olish'}
-  }
+    const m=e.name==='AbortError'?'vaqt tugadi (60 soniya), internetni tekshirib qayta urinib ko‘ring':e.message;
+    say('❌ Fayl botga yuborilmadi: '+m,true);
+    if(btn){btn.disabled=false;btn.textContent=label}
+  }finally{clearTimeout(tm)}
 }
 
-function downloadCorrectedDocx(buffer,name){
-  const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+function browserDownload(buffer,name){
+  const blob=new Blob([buffer],{type:DOCX_MIME});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
   a.href=url;
-  a.download=(name||'savollar.docx').replace(/\\.docx$/i,'')+'_raqamlangan.docx';
+  a.download=correctedFileName(name);
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+// Telegram ichida bot chatiga yuboradi, oddiy brauzerda yuklab oladi
+function downloadCorrectedDocx(buffer,name){
+  const w=window.Telegram&&window.Telegram.WebApp;
+  if(w&&w.initData){pendingCorrectedDocx={buffer,name:name||'savollar.docx'};sendCorrectedToBot();return}
+  browserDownload(buffer,name);
 }
 
 // ════════════════════════════════════════════════
@@ -2846,7 +2877,7 @@ const hasErr=p=>p.none||p.many||p.few||p.num||p.mix;
 function dialog(html,buttons){
   const o=document.createElement('div');o.className='qx';
   o.innerHTML='<div><div>'+html+'</div></div>';
-  buttons.forEach(([label,cls,fn])=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>{o.remove();fn&&fn()};o.firstChild.appendChild(b)});
+  buttons.forEach(([label,cls,fn,keep])=>{const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=()=>{if(!keep)o.remove();fn&&fn(b,o)};o.firstChild.appendChild(b)});
   document.body.appendChild(o);return o;
 }
 // Begona fayldan kelgan matnda faqat data: rasmlarga ruxsat
@@ -3032,17 +3063,19 @@ function getNumberingProblems(){
 
 function showRenumberInstructions(fileName,count,buffer){
   pendingCorrectedDocx={buffer,name:fileName};
-  const safeName=String(fileName).replace(/[&<>\"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-  const isTelegram=!!(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData);
+  const esc=v=>String(v).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const outName=esc(correctedFileName(fileName));
+  const inTg=document.documentElement.classList.contains('tg-app')||!!(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData);
   const r=report();
   const reportHtml=r?'<div style="text-align:left;margin-bottom:14px;padding:12px;border:1px solid #d99;border-radius:10px">'+r.html+'</div>':'';
-  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br><b>Keyingi qadamlar:</b><br>1. Tuzatilgan <b>${safeName.replace(/\\.docx$/i,'')}_raqamlangan.docx</b> faylni quyidagi tugma orqali oling.<br>2. Bot chatidan faylni qurilmangizga yuklab oling.<br>3. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>4. Yangi DOCX faylni dasturga qayta yuklang.<br><br>Shundan keyin raqamlash xatolari ko‘rsatilmaydi; faqat javob belgilari xatolari qoladi.`;
-  const box=dialog(msg,[[isTelegram?'Telegram chatidan yuklab olish':'Faylni yuklab olish','p',sendCorrectedToBot],['Tushunarli','s']]);
+  const steps=inTg
+    ?`1. Pastdagi <b>«Botga yuborish»</b> tugmasini bosing — <b>${outName}</b> fayli bot chatiga yuboriladi.<br>2. Bot chatini ochib, faylni qurilmangizga yuklab oling.<br>3. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>4. Yangi DOCX faylni dasturga qayta yuklang.`
+    :`1. Pastdagi tugma orqali <b>${outName}</b> faylini yuklab oling.<br>2. Dasturdagi eski fayl nusxasini o‘chiring (agar saqlangan bo‘lsa).<br>3. Yangi DOCX faylni dasturga qayta yuklang.`;
+  const msg=reportHtml+`<b>🔢 Savollar raqamlari tartiblandi</b><br><br>Dastur <b>${count} ta</b> savolni hujjatdagi tartibi bo‘yicha 1 dan ${count} gacha qayta raqamladi.<br><br><b>Keyingi qadamlar:</b><br>${steps}<br><br>Shundan keyin raqamlash xatolari ko‘rsatilmaydi; faqat javob belgilari xatolari qoladi.<div id="sendStatus" style="margin-top:12px;font-weight:600;word-break:break-word"></div>`;
+  const box=inTg
+    ?dialog(msg,[['📤 Botga yuborish','p',sendCorrectedToBot,true],['Yopish','s']])
+    :dialog(msg,[['Faylni yuklab olish','p',()=>browserDownload(buffer,fileName)],['Tushunarli','s']]);
   const b=box.querySelector('button');if(b)b.id='sendCorrectedBtn';
-  if(!isTelegram){
-    // Oddiy brauzerda yuklash; Telegram ichida esa faqat bot chatiga yuboriladi.
-    if(b)b.onclick=()=>{box.remove();downloadCorrectedDocx(buffer,fileName)};
-  }
 }
 handleFile=async function(file){
   awaitingRenumberUpload=false;
