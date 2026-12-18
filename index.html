@@ -1862,7 +1862,7 @@ function detectTableFormat(tbl){
     if(cells.length===1) singleCount++;
     else if(cells.length>=2){
       const c0=getCellText(cells[0]).replace(/[\u2060\u00a0\u200b\s]/g,'');
-      if(/^\d+$/.test(c0)||/^[A-Da-d]$/.test(c0)) multiCount++;
+      if(/^\d+[.)]?$/.test(c0)||/^[A-Da-d]$/.test(c0)) multiCount++;
     }
   }
   if(singleCount>multiCount) return 'single';
@@ -1928,8 +1928,8 @@ function strictMarks(node){
     if(on) m.hl+=len;
     const b=wChild(rpr,'w:b');
     if(b){const v=(b.getAttribute('w:val')||'').toLowerCase(); if(v!=='0'&&v!=='false') m.bold+=len;}
-    const c=wChild(rpr,'w:color'),u=wChild(rpr,'w:u');
-    if((c&&!STRAY_COLORS.has((c.getAttribute('w:val')||'').toUpperCase()))||(u&&u.getAttribute('w:val')!=='none')) m.color+=len;
+    const c=wChild(rpr,'w:color');
+    if(c){const v=(c.getAttribute('w:val')||'').toUpperCase(); if(!STRAY_COLORS.has(v)) m.color+=len;}
   }
   if(m.total){
     const fillOn=el=>{const sh=wChild(el,'w:shd'); if(!sh) return false;
@@ -2067,21 +2067,27 @@ function parseUnlabeledParagraphs(body){
 // ════════════════════════════════════════════════
 //  MAIN parseDocx — barcha formatlarni avtomatik aniqlaydi
 // ════════════════════════════════════════════════
+let PARSE_LABELS={n:0,nums:[]};
 async function parseDocx(file,ctx){
+  const first=await parseDocxCore(file,ctx,false);
+  if(first&&first.length)return first;
+  return parseDocxCore(file,ctx,true);
+}
+async function parseDocxCore(file,ctx,ext){
   const buf=(Object.prototype.toString.call(file)==='[object ArrayBuffer]')?file:await file.arrayBuffer();
   let zip;
   try{ zip=await JSZip.loadAsync(buf); }
   catch(e){ throw new Error(t('noDoc').replace(/^❌\s*/,'')); }
-  const saved=zip.file('quiz.json');
+  const saved=zip.file('quiz.json');PARSE_LABELS={n:0,nums:[]};
   if(saved){try{const d=clean(JSON.parse(await saved.async('string')));d.forEach((q,i)=>{q.sourceNum=Number(q.num)||i+1;q.num=i+1});return fromDraft(d)}catch(e){console.warn(e)}}
   const docFile=zip.file('word/document.xml');
   if(!docFile) throw new Error(t('noDoc').replace(/^❌\s*/,''));
   const xmlStr=await docFile.async('string');
   const xml=new DOMParser().parseFromString(xmlStr,'application/xml');
   const body=xml.getElementsByTagName('w:body')[0]||xml;
-  const auto=await expandLists(zip,xml);
+  const auto=ext?await expandLists(zip,xml):false;
   if(ctx){ctx.zip=zip;ctx.xml=auto?null:xml}
-  const wide=wideTable(xml);if(wide)return fromDraft(wide);
+  const wide=ext?wideTable(xml):null;if(wide)return fromDraft(wide);
 
   let allQuestions=[];
   let skippedNums=[];
@@ -2091,9 +2097,14 @@ async function parseDocx(file,ctx){
   const tables=Array.from(xml.getElementsByTagName('w:tbl'));
   for(const tbl of tables){
     const fmt=detectTableFormat(tbl);
-    const qs=(fmt==='multi')
+    let qs=(fmt==='multi')
       ? parseMultiColumnTable(tbl)
       : parseSingleColumnTable(tbl);
+    try{ // bu jadvalda eski usul kam savol topsa, harfsiz usul sinab ko'riladi
+      const ok=x=>x.correct&&x.order.length>1;
+      const r=buildUnlabeled(unlabeledItemsFromTable(tbl)),ql=qs.filter(ok).length,qu=r.questions.filter(ok).length;
+      if(qu>0&&(ql===0||(qu>ql*1.25&&qu-ql>=3))) qs=r.questions;
+    }catch(err){console.warn(err)}
     allQuestions=allQuestions.concat(qs);
   }
 
@@ -2120,6 +2131,16 @@ async function parseDocx(file,ctx){
   // 4) Asl raqamni xatoliklar hisobotida saqlaymiz; test ichida esa 1..N ishlatamiz.
   // Shunda test raqamlari to‘g‘ri ketadi, lekin xatoliklar jadvali DOCXdagi
   // eski takrorlangan/tushib qolgan raqamlarni hamon ko‘rsata oladi.
+  // To'liqlik tekshiruvi: fayldagi raqamli qatorlar soni dasturga kirgan savollar soni bilan solishtiriladi
+  try{
+    const labels=[];
+    for(const tbl of tables)for(const row of tbl.getElementsByTagName('w:tr')){
+      const cs=uniqueCells(row);if(cs.length<2)continue;
+      const c0=getCellText(cs[0]).replace(/[\u2060\u00a0\u200b\s]/g,'');
+      if(/^\d{1,4}[.)]?$/.test(c0)&&getNodeText(cs[1]))labels.push(parseInt(c0));
+    }
+    PARSE_LABELS={n:labels.length,nums:labels};
+  }catch(err){PARSE_LABELS={n:0,nums:[]}}
   allQuestions.forEach((q,i)=>{ q.sourceNum=Number(q.num)||i+1; q.num=i+1; });
   return fromDraft(allQuestions);
 }
@@ -3135,6 +3156,11 @@ function report(){
   const many=nums(q=>q.marks.length>1), none=nums(q=>!q.marks.length);
   const numbering=awaitingRenumberUpload?{has:false,missing:[],duplicate:[]}:getNumberingProblems();
   const chunks=[];
+  if(PARSE_LABELS.n>d.length){
+    const have=new Map();d.forEach(q=>{const k=Number(q.sourceNum)||0;have.set(k,(have.get(k)||0)+1)});
+    const lost=[];PARSE_LABELS.nums.forEach(n=>{if(have.get(n))have.set(n,have.get(n)-1);else lost.push(n)});
+    chunks.push('<b>⚠ Fayldagi '+PARSE_LABELS.n+' ta raqamli qatordan faqat '+d.length+' tasi o‘qildi.</b>'+(lost.length?'<br>O‘qilmagan savollar: '+lost.slice(0,60).map(n=>'#'+n).join(', ')+(lost.length>60?' …':''):'')+'<br>Bu savollar testga kirmaydi. Faylni tekshiring.');
+  }
   const cnt={};d.forEach(q=>cnt[q.order.length]=(cnt[q.order.length]||0)+1);
   const usual=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],odd=nums(q=>q.order.length!==usual);
   if(odd.length)chunks.push('<b>Variantlar soni '+usual+' ta emas, asl fayl bilan solishtiring ('+odd.length+'):</b><br>'+odd.map(n=>'#'+n).join(', '));
@@ -3421,11 +3447,11 @@ async function openFixer(){
       if(window.syncEditRow)window.syncEditRow();
     }
   }catch(e){console.warn(e)}
-  const isPdf=/\.pdf$/i.test(name),renum=isPdf||RN.get(name);
+  const isPdf=/\.pdf$/i.test(name),renumDone=RN.get(name)&&!RN.pdf.has(name),renum=true;
   const ctx={};let arr;
   try{arr=isPdf?await parsePdf(buf.slice(0)):await parseDocx(buf.slice(0),ctx)}catch(e){dialog('❌ '+e.message,[['OK','p']]);return}
   const draft=arr.draft||[];
-  const gen=!ctx.xml; // PDF yoki dastur yaratgan Word
+  const gen=true; // har doim bir xil belgilangan toza Word tayyorlanadi
   if(!draft.length||(!gen&&!draft.every(q=>q.refs))){
     dialog('Bu faylni tuzatib bo‘lmaydi (dastur o‘zi saqlagan yoki o‘qib bo‘lmaydigan format). Asl Word faylni qayta yuklang.',[['OK','p']]);return;
   }
@@ -3444,7 +3470,7 @@ async function openFixer(){
   document.body.appendChild(o);
   const $=s=>o.querySelector(s);
   $('.fx-note').textContent='Javob belgilanmagan: '+nNone+' ta, bittadan ko‘p belgilangan: '+nMany+' ta savol. To‘g‘ri variant ustiga bosing — faqat o‘sha belgi qoladi, qolganlari o‘chiriladi.';
-  if(renum&&!RN.pdf.has(name)){const e=$('.fx-num');e.hidden=false;e.textContent='✅ Raqamlash xatosi bartaraf etildi: savollar 1 dan '+draft.length+' gacha tartiblandi.'}
+  if(renumDone){const e=$('.fx-num');e.hidden=false;e.textContent='✅ Raqamlash xatosi bartaraf etildi: savollar 1 dan '+draft.length+' gacha tartiblandi.'}
 
   const changed=()=>[...state].filter(([q,s])=>!(s.sel.size===s.init.size&&[...s.sel].every(l=>s.init.has(l))));
   const status=(st)=>(st.kind==='manual'?'✏️ ':'')+(st.sel.size===1?'✅ Bitta javob tanlangan':st.sel.size>1?'⚠ '+st.sel.size+' ta javob belgilangan':'⛔ Javob belgilanmagan');
@@ -3742,12 +3768,15 @@ window.startQuizTour=start;
 
 <style>
 :root{color-scheme:light}
-html.dark{color-scheme:dark;--bg:#2c3357;--card:#363e68;--border:#515b8c;--text:#f5f7ff;--sub:#c6ccec;--accent:#5b7cfa;--accent-l:#414b80}
+html.dark{color-scheme:dark;--bg:#2c3357;--card:#363e68;--border:#515b8c;--text:#f5f7ff;--sub:#c6ccec;--accent:#5b7cfa;--accent-l:#414b80;--green:#34d399;--green-bg:#1d5948;--red:#ff6b7d;--red-bg:#6b3050;--amber:#fbbf24;--amber-bg:#665026}
+html.dark .tsg-cb{background:#5b7cfa!important;border-color:#c7d2fe!important}
+html.dark .tsg-cb{color:transparent!important;text-shadow:0 0 0 #fff}
 html.dark body{background:var(--bg);color:var(--text)}
 html.dark .ubox{background:var(--card)}
-html.dark #editRow #editBtn:not(.ok){background:#dc2626!important;color:#fff!important}
+html.dark body .tsg-cb{background:#5b7cfa!important;border:1px solid #c7d2fe!important;color:#fff!important;text-shadow:none!important;opacity:1!important;box-shadow:0 0 0 2px #2c3357}
+#themeBtn{margin-right:46px}
 html.dark .ubox h1,html.dark .drop-zone .fname{color:#b4c4ff}
-#themeBtn{margin-left:auto;width:36px;height:30px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg);cursor:pointer}
+#themeBtn{flex:none;width:36px;height:30px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg);cursor:pointer}
 .saved-row{display:none!important}
 #flBtn,.fl-i{display:flex;align-items:center;gap:8px;width:100%;border:1.5px solid var(--border);border-radius:10px;background:var(--card);color:var(--text)}
 #flBtn{padding:11px 12px;cursor:pointer;font:inherit;text-align:left;justify-content:space-between}
@@ -3774,10 +3803,16 @@ html.dark .ubox h1,html.dark .drop-zone .fname{color:#b4c4ff}
     const walk=rules=>{for(const r of rules){
       if(r.media){const inner=css;css='';walk(r.cssRules);css=inner+(css?'@media '+r.media.mediaText+'{'+css+'}':'');continue}
       if(!r.selectorText||/dark|#themeBtn|\.fl-i|#flBtn/.test(r.selectorText))continue;
-      let o='';const bg=hsl(r.style.backgroundColor),fg=hsl(r.style.color),bd=hsl(r.style.borderTopColor);
-      if(bg&&bg.l>.75&&bg.a>.5)o+='background-color:'+(bg.s>.5&&bg.l<.96?'hsl('+bg.h+' 38% 32%)':'#363e68')+'!important;';
-      if(fg&&fg.l<.5)o+='color:'+(fg.s>.5?'hsl('+fg.h+' 90% 80%)':'#e8ebff')+'!important;';
-      if(bd&&bd.l>.7)o+='border-color:#515b8c!important;';
+      const st=r.style,tint=c=>{const m=c.match(/\d+/g),k=Math.max(+m[0],+m[1],+m[2])-Math.min(+m[0],+m[1],+m[2]),h=hsl(c).h;return k>=10&&(h<190||h>280)};
+      let o='';
+      const put=(prop,v,map)=>{if(!v||v==='initial')return;const c=hsl(v);o+=prop+':'+(c?map(c,v):v)+(st.getPropertyPriority(prop)?'!important':'')+';'};
+      const bgv=st.backgroundColor||st.getPropertyValue('background');
+      if(!/url\(|gradient/.test(bgv))put('background-color',bgv,(c,v)=>c.l>.75&&c.a>.5?(tint(v)?'hsl('+c.h+' 42% '+(c.l>.9?27:33)+'%)':c.l>.985?'#363e68':c.l>.95?'#3d4678':c.l>.87?'#454f86':'#505b98'):v);
+      put('color',st.color,(c,v)=>c.l<.5?(tint(v)||c.s>.6?'hsl('+c.h+' 90% 80%)':'#eef0ff'):v);
+      for(const side of ['top','right','bottom','left']){
+        const short=(st.getPropertyValue('border-'+side)||st.getPropertyValue('border')||st.getPropertyValue('border-color')).match(/var\([^)]*\)/);
+        put('border-'+side+'-color',st.getPropertyValue('border-'+side+'-color')||(short&&short[0]),(c,v)=>c.l>.7&&!tint(v)?'#5a649a':v);
+      }
       if(o)css+=r.selectorText.split(/,(?![^(]*\))/).map(x=>{x=x.trim();return /^html\b/.test(x)?x.replace(/^html/,'html.dark'):/^:root/.test(x)?x.replace(/^:root/,'html.dark'):'html.dark '+x}).join(',')+'{'+o+'}';
     }};
     for(const sh of document.styleSheets){if(sh.ownerNode&&sh.ownerNode.id==='darkCss')continue;try{walk(sh.cssRules)}catch(_){}}
@@ -3843,10 +3878,11 @@ async function buildDocx(draft){
   async function para(prefix,html,hl){
     let out='';
     for(const part of String(html).split(/(<img [^>]*>)/)){
-      const m=part.match(/^<img src="data:image\/(\w+)[^;]*;base64,([^"]+)"/);
-      if(!m){if(part)out+=run(part,hl);continue}
-      const im=new Image();im.src='data:image/'+m[1]+';base64,'+m[2];try{await im.decode()}catch(_){}
-      const id=++n,file='image'+id+'.'+m[1];zip.file('word/media/'+file,m[2],{base64:true});
+      const m=part.match(/^<img [^>]*src="(data:image\/[^"]+)"/);
+      if(!m){if(part)out+=run(part.replace(/<[^>]+>/g,''),hl);continue}
+      const im=new Image();im.src=m[1];let b64='';
+      try{await im.decode();const cv=document.createElement('canvas');cv.width=im.naturalWidth||300;cv.height=im.naturalHeight||40;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(im,0,0);b64=cv.toDataURL('image/png').split(',')[1]}catch(_){out+=run('[rasm]',hl);continue}
+      const id=++n,file='image'+id+'.png';zip.file('word/media/'+file,b64,{base64:true});
       rels.push('<Relationship Id="rImg'+id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'+file+'"/>');
       const w=im.naturalWidth||300,h=im.naturalHeight||40,k=Math.min(1,520/w)*(w>520?1:.75),cx=Math.round(w*k*9525),cy=Math.round(h*k*9525);
       out+='<w:r><w:drawing><wp:inline><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="i'+id+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+id+'" name="'+file+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg'+id+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
