@@ -1661,15 +1661,23 @@ const MARK_STRIP=CORRECT_RE;
 // Answer option label: "A)" "A." "A -" "(A)" "[A]"  — optional marker before/after
 const OPT_RE=/^([#*+✓✔→]?)\s*[\[(]?([A-Da-dА-ДА-яЁё])[\]).):\-–\s]\s*([#✓✔→]|[*+](?=\s))?\s*(.*)/s;
 
+// Oxirida turgan belgi: "javob #", "javob +", "javob ✓", "javob (+)" (oldidan bo'shliq shart)
+const END_RE=/\s+(?:#|\+|✓|✔|\([+✓✔]\)|\[[+✓✔]\])\s*$/;
+function endMark(s){const m=String(s).match(END_RE);return m?{s:String(s).slice(0,m.index).trimEnd(),hit:true}:{s:String(s),hit:false}}
+// Variant harfi (lotin/kirill, o'xshash harflar): kutilgan keyingi harfga mos kelsa, tartib bo'yicha olinadi
+const LABEL_CANDS={};
+['A','B','C','D'].forEach(l=>{LABEL_CANDS[l]=[l];LABEL_CANDS[l.toLowerCase()]=[l]});
+Object.assign(LABEL_CANDS,{'А':['A'],'а':['A'],'Б':['B'],'б':['B'],'В':['B','C'],'в':['B','C'],'С':['C'],'с':['C'],'Г':['D'],'г':['D'],'Д':['D'],'д':['D']});
 function parseOptLine(rawText, node){
   // Strip invisible chars
   const t=rawText.replace(/[\u2060\u00a0\u200b\u200c\u200d\ufeff]/g,'').trimStart();
   const m=t.match(OPT_RE);
   if(!m) return null;
   const markerBefore=m[1], letter=normLetter(m[2]), markerAfter=m[3];
-  const bodyRaw=m[4].trim();
-  const isCorrect=!!(markerBefore||markerAfter);   // rang/qalin yozuv endi savol darajasida (resolveCorrect) hal qilinadi
-  return {letter, bodyRaw, isCorrect};
+  const em=endMark(m[4].trim());
+  const bodyRaw=em.s;
+  const isCorrect=!!(markerBefore||markerAfter||em.hit);   // rang/qalin yozuv endi savol darajasida (resolveCorrect) hal qilinadi
+  return {letter, bodyRaw, isCorrect, endHit:em.hit, rawLetter:m[2]};
 }
 
 // ── Question line detector ───────────────────────
@@ -1685,6 +1693,7 @@ function buildOptDisplay(parsed, richHtml){
     .replace(/^[\[(]?[A-Da-dА-ДА-яЁё][\]).):\-–]\s*/,'')
     .replace(MARK_STRIP,'')
     .trim();
+  if(parsed.endHit) display=endMark(display).s;
   if(!display) display=parsed.bodyRaw;
   return display||'—';
 }
@@ -1724,6 +1733,28 @@ function fixNumbers(list){
 //  To'g'ri javob: avval aniq belgi (#), bo'lmasa rang/highlight, keyin matn rangi, keyin qalin —
 //  har bosqichda aynan BITTA variant topilsagina qabul qilinadi.
 // ════════════════════════════════════════════════
+// Ba'zi fayllarda keyingi savol raqami savol matnining o'zida emas, uning BIRINCHI VARIANTI qatorida turadi,
+// savol matni esa raqamsiz qatorda keladi. Natijada oldingi savolda ortiqcha variant (aslida keyingi savol matni),
+// keyingisida esa bitta variant kam bo'ladi. Faqat quyidagi shartlar BIRGA bajarilsa tuzatiladi:
+// variantlar soni odatdagidan 1 taga ko'p/kam, ortiqcha "variant" savol belgisi (? : ...) bilan tugaydi, raqamlar ketma-ket.
+function repairNumRow(blocks){
+  const cnt={};blocks.forEach(b=>{if(b.opts.length>=2)cnt[b.opts.length]=(cnt[b.opts.length]||0)+1});
+  let m=0,best=0;for(const k in cnt){if(cnt[k]>best){best=cnt[k];m=+k}}
+  if(!m)return;
+  for(let i=0;i<blocks.length-1;i++){
+    const a=blocks[i],b=blocks[i+1];
+    if(a.opts.length!==m+1||b.opts.length!==m-1||!b.cell)continue;
+    if(a.num!=null&&b.num!=null&&b.num!==a.num+1)continue;
+    const last=a.opts[a.opts.length-1];
+    if(!/(\?|:|\.{2,}|…)\s*$/.test(last.text))continue;
+    const hm=b.raw.match(CORRECT_RE),ht=hm?b.raw.slice(hm[0].length).trim():b.raw,em=endMark(ht);
+    const d0=b.rich.replace(MARK_STRIP,'').trim();
+    const first={text:em.s,disp:(em.hit?endMark(d0).s:d0)||em.s,explicit:!!hm||em.hit,marks:strictMarks(b.cell),node:b.cell,c0:null};
+    a.opts.pop();
+    b.opts.unshift(first);
+    b.raw=last.text;b.rich=last.disp||last.text;b.cell=last.node;
+  }
+}
 function parseMultiColumnTable(tbl){
   const rows=[];
   for(const row of tbl.getElementsByTagName('w:tr')){
@@ -1743,7 +1774,7 @@ function parseMultiColumnTable(tbl){
 
     // Savol qatori: birinchi katakda raqam ("12", "12.", "12)")
     const nm=c0.match(/^(\d+)[.):\-–]?$/);
-    if(nm){ cur={num:parseInt(nm[1]),el:cells[0],raw,rich,opts:[]}; blocks.push(cur); continue; }
+    if(nm){ cur={num:parseInt(nm[1]),el:cells[0],cell,raw,rich,opts:[]}; blocks.push(cur); continue; }
     if(!cur) continue;
 
     // Raqami yozilmagan savol qatori: oldingi savol variantlari tugagan, birinchi katak bo'sh,
@@ -1757,15 +1788,19 @@ function parseMultiColumnTable(tbl){
     const lm=c0.match(/^([#*+✓✔→])?[\[(]?([A-Za-zА-Яа-яЁё])?[\]).:]?$/);
     if(!lm || cur.opts.length>=8) continue;
     const mk=raw.match(CORRECT_RE);
-    const explicit=!!mk || !!lm[1];
-    const text=mk?raw.slice(mk[0].length).trim():raw;
-    const disp=rich.replace(MARK_STRIP,'').trim();
+    const t0=mk?raw.slice(mk[0].length).trim():raw;
+    const em=endMark(t0);
+    const explicit=!!mk || !!lm[1] || em.hit;
+    const text=em.s;
+    const d0=rich.replace(MARK_STRIP,'').trim();
+    const disp=em.hit?endMark(d0).s:d0;
     const marks=strictMarks(cell);
     const m0=strictMarks(cells[0]);
     if(m0.hl>0||m0.cellShd) marks.cellShd=true;
     cur.opts.push({text,disp:disp||text,explicit,marks,node:cell,c0:cells[0]});
   }
   fixNumbers(blocks);
+  repairNumRow(blocks);
   const questions=[];
   for(const b of blocks){
     if(!b.opts.length) continue;
@@ -1774,7 +1809,7 @@ function parseMultiColumnTable(tbl){
     const qt=b.rich.includes('<img ')?b.rich:b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
     const q={num:b.num,text:qt,richText:qt,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(b.opts,ci,LETTERS)};
     b.opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.disp||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
-    NUM_EL.set(q,b.el);q.refs=b.opts.map(o=>({node:o.node,c0:o.c0}));
+    NUM_EL.set(q,b.el);q.refs=b.opts.map(o=>({node:o.node,c0:o.c0,soft:!!o.soft}));
     questions.push(q);
   }
   return questions;
@@ -1830,7 +1865,8 @@ function parseLinesFromNodes(nodes){
     // Answer option line?
     const parsed=parseOptLine(raw, node);
     if(!parsed) continue;
-    const {letter,isCorrect}=parsed;
+    let {letter,isCorrect}=parsed;
+    {const exp=LETTERS[cur.opts.length],cand=LABEL_CANDS[parsed.rawLetter];if(exp&&cand&&cand.includes(exp))letter=exp;}
     if(!['A','B','C','D'].includes(letter)) continue;
     if(cur.opts.some(o=>o.letter===letter)) continue; // no duplicates
 
@@ -1844,7 +1880,7 @@ function parseLinesFromNodes(nodes){
     
     const q={num:b.num,text:b.text,richText:b.richText,options:{},order:[],correct:ci<0?'':b.opts[ci].letter,...qMeta(b.opts,ci,b.opts.map(o=>o.letter))};
     b.opts.forEach(o=>{ q.options[o.letter]=o.disp; q.order.push(o.letter); });
-    NUM_EL.set(q,b.el);q.refs=b.opts.map(o=>({node:o.node,c0:null}));
+    NUM_EL.set(q,b.el);q.refs=b.opts.map(o=>({node:o.node,c0:null,soft:!!o.soft}));
     questions.push(q);
   }
   return questions;
@@ -1943,8 +1979,10 @@ function strictMarks(node){
 
 function prepItem(it){
   const mk=it.raw.match(CORRECT_RE);
-  it.text=mk?it.raw.slice(mk[0].length).trim():it.raw;
-  it.explicit=!!mk||!!it.c0Marker;
+  const t0=mk?it.raw.slice(mk[0].length).trim():it.raw;
+  const em=it.kind==='o'?endMark(t0):{s:t0,hit:false};
+  it.text=em.s;
+  it.explicit=!!mk||!!it.c0Marker||em.hit;
   it.marks=strictMarks(it.node);
   return it;
 }
@@ -1963,6 +2001,17 @@ function resolveCorrect(opts){
   for(const fn of levels){
     const idx=[]; opts.forEach((o,i)=>{ if(fn(o)) idx.push(i); });
     if(idx.length===1) return idx[0];
+  }
+  // 3) Oxirgi chora: bo'shliqsiz "+Javob" — faqat bitta variantda bo'lsa, harf bilan boshlansa (raqam emas),
+  //    matni bir necha so'zdan iborat bo'lsa va boshqa variantlarda +/- ishorasi bo'lmasa ("+2", "+Na", "-Cl" ro'yxatlari adashmasin)
+  const tx=o=>String(o.text!=null?o.text:(o.disp||'')).replace(/<[^>]*>/g,'').trim();
+  const sg=[];
+  opts.forEach((o,i)=>{const t=tx(o);if(/^\+[^\s\d+\-–−]/.test(t)&&/\s/.test(t)&&t.length>=6)sg.push(i)});
+  if(sg.length===1&&opts.every((o,i)=>i===sg[0]||!/^[+\-–−]/.test(tx(o)))){
+    const o=opts[sg[0]];
+    ['text','disp'].forEach(k=>{if(typeof o[k]==='string')o[k]=o[k].replace(/^(\s*)\+\s*/,'$1')});
+    o.explicit=true;o.soft=true;
+    return sg[0];
   }
   return -1;
 }
@@ -2039,7 +2088,7 @@ function buildUnlabeled(items){
     const text=b.raw.replace(/\[IMG:[^\]]*\]/g,'[📐]');
     const q={num:b.num,text,richText:text,options:{},order:[],correct:ci<0?'':LETTERS[ci],...qMeta(opts,ci,LETTERS)};
     opts.forEach((o,i)=>{ q.options[LETTERS[i]]=(o.text||'—').replace(/\[IMG:[^\]]*\]/g,'[📐]'); q.order.push(LETTERS[i]); });
-    NUM_EL.set(q,b.el);q.refs=opts.map(o=>({node:o.node,c0:o.c0El||null}));
+    NUM_EL.set(q,b.el);q.refs=opts.map(o=>({node:o.node,c0:o.c0El||null,soft:!!o.soft}));
     questions.push(q);
   }
   return {questions,skipped};
@@ -2915,7 +2964,7 @@ function wideTable(xml){
     const L='ABCDEFGH',options={},order=[];
     const opts=c.slice(2).filter(x=>plainText(x)).map(x=>{const raw=plainText(x),m=raw.match(CORRECT_RE);
       const marks=strictMarks(x),pr=wChild(x,'w:tcPr'),sh=pr&&wChild(pr,'w:shd');if(sh&&!IGNORE_FILLS.has((sh.getAttribute('w:fill')||'').toUpperCase()))marks.cellShd=true;
-      return {text:(m?raw.slice(m[0].length):raw).trim(),explicit:!!m,marks}});
+      const t0=(m?raw.slice(m[0].length):raw).trim(),em=endMark(t0);return {text:em.s,explicit:!!m||em.hit,marks}});
     const ci=resolveCorrect(opts);
     opts.forEach((o,i)=>{options[L[i]]=o.text;order.push(L[i])});
     return {num:parseInt(plainText(c[0])),text:plainText(c[1]),options,order,correct:ci<0?'':L[ci],...qMeta(opts,ci,L)};
@@ -3400,6 +3449,7 @@ function fxStrip(el,tier){
     if(el.nodeName==='w:tc'){const pr=wChild(el,'w:tcPr'),s=pr&&wChild(pr,'w:shd');if(s&&fxFill(s))pr.removeChild(s)}
     fxParas(el).forEach(p=>{const pr=wChild(p,'w:pPr'),s=pr&&wChild(pr,'w:shd');if(s&&fxFill(s))pr.removeChild(s)});
     const m=fxFindMark(fxText(el));if(m)fxEdit(el,m.start,m.end,'');
+    {const ft=fxText(el),em=ft.match(END_RE);if(em)fxEdit(el,em.index,ft.length,'');}
   }else if(tier==='color'){
     runs.forEach(r=>{const rp=wChild(r,'w:rPr');if(!rp)return;const c=wChild(rp,'w:color');if(c&&fxColorOn(c))rp.removeChild(c)});
   }else{
@@ -3419,6 +3469,7 @@ function fxRemove(q,letter){
   const ref=q.refs[q.order.indexOf(letter)];if(!ref)return;
   const tier=fxTier(q.style);
   fxStrip(ref.node,tier);fxStrip(ref.c0,tier);
+  if(ref.soft&&ref.node){const ft=fxText(ref.node),sm=ft.match(/^[\s\u00a0\u200b\u2060]*\+/);if(sm)fxEdit(ref.node,sm[0].length-1,sm[0].length,'');}
 }
 function fxNums(s){
   const out=new Set();
@@ -3768,14 +3819,14 @@ window.startQuizTour=start;
 
 <style>
 :root{color-scheme:light}
-html.dark{color-scheme:dark;--bg:#2c3357;--card:#363e68;--border:#515b8c;--text:#f5f7ff;--sub:#c6ccec;--accent:#5b7cfa;--accent-l:#414b80;--green:#34d399;--green-bg:#1d5948;--red:#ff6b7d;--red-bg:#6b3050;--amber:#fbbf24;--amber-bg:#665026}
+html.dark{color-scheme:dark;--bg:#232120;--card:#2d2a28;--border:#4d4843;--text:#f2ede7;--sub:#b9b1a7;--accent:#7b97f5;--accent-l:#383c4d;--green:#4ade80;--green-bg:#24412e;--red:#ff8a96;--red-bg:#4a2b30;--amber:#fbbf24;--amber-bg:#4a3d22}
 html.dark .tsg-cb{background:#5b7cfa!important;border-color:#c7d2fe!important}
 html.dark .tsg-cb{color:transparent!important;text-shadow:0 0 0 #fff}
 html.dark body{background:var(--bg);color:var(--text)}
 html.dark .ubox{background:var(--card)}
-html.dark body .tsg-cb{background:#5b7cfa!important;border:1px solid #c7d2fe!important;color:#fff!important;text-shadow:none!important;opacity:1!important;box-shadow:0 0 0 2px #2c3357}
+html.dark body .tsg-cb{background:#5b7cfa!important;border:1px solid #c7d2fe!important;color:#fff!important;text-shadow:none!important;opacity:1!important;box-shadow:0 0 0 2px #232120}
 #themeBtn{margin-right:46px}
-html.dark .ubox h1,html.dark .drop-zone .fname{color:#b4c4ff}
+html.dark .ubox h1,html.dark .drop-zone .fname{color:#c2d0ff}
 #themeBtn{flex:none;width:36px;height:30px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg);cursor:pointer}
 .saved-row{display:none!important}
 #flBtn,.fl-i{display:flex;align-items:center;gap:8px;width:100%;border:1.5px solid var(--border);border-radius:10px;background:var(--card);color:var(--text)}
@@ -3807,11 +3858,11 @@ html.dark .ubox h1,html.dark .drop-zone .fname{color:#b4c4ff}
       let o='';
       const put=(prop,v,map)=>{if(!v||v==='initial')return;const c=hsl(v);o+=prop+':'+(c?map(c,v):v)+(st.getPropertyPriority(prop)?'!important':'')+';'};
       const bgv=st.backgroundColor||st.getPropertyValue('background');
-      if(!/url\(|gradient/.test(bgv))put('background-color',bgv,(c,v)=>c.l>.75&&c.a>.5?(tint(v)?'hsl('+c.h+' 42% '+(c.l>.9?27:33)+'%)':c.l>.985?'#363e68':c.l>.95?'#3d4678':c.l>.87?'#454f86':'#505b98'):v);
-      put('color',st.color,(c,v)=>c.l<.5?(tint(v)||c.s>.6?'hsl('+c.h+' 90% 80%)':'#eef0ff'):v);
+      if(!/url\(|gradient/.test(bgv))put('background-color',bgv,(c,v)=>c.l>.75&&c.a>.5?(tint(v)?'hsl('+c.h+' 28% '+(c.l>.9?22:27)+'%)':c.l>.985?'#2d2a28':c.l>.95?'#34312e':c.l>.87?'#3d3935':'#48433e'):v);
+      put('color',st.color,(c,v)=>c.l<.5?(tint(v)||c.s>.6?'hsl('+c.h+' 90% 80%)':'#f0ebe5'):v);
       for(const side of ['top','right','bottom','left']){
         const short=(st.getPropertyValue('border-'+side)||st.getPropertyValue('border')||st.getPropertyValue('border-color')).match(/var\([^)]*\)/);
-        put('border-'+side+'-color',st.getPropertyValue('border-'+side+'-color')||(short&&short[0]),(c,v)=>c.l>.7&&!tint(v)?'#5a649a':v);
+        put('border-'+side+'-color',st.getPropertyValue('border-'+side+'-color')||(short&&short[0]),(c,v)=>c.l>.7&&!tint(v)?'#57524c':v);
       }
       if(o)css+=r.selectorText.split(/,(?![^(]*\))/).map(x=>{x=x.trim();return /^html\b/.test(x)?x.replace(/^html/,'html.dark'):/^:root/.test(x)?x.replace(/^:root/,'html.dark'):'html.dark '+x}).join(',')+'{'+o+'}';
     }};
@@ -3823,7 +3874,7 @@ html.dark .ubox h1,html.dark .drop-zone .fname{color:#b4c4ff}
   function theme(on){
     if(on)build();
     d.classList.toggle('dark',on);tb.textContent=on?'☀️':'🌙';tb.setAttribute('aria-label',on?'Kunduzgi rejim':'Tungi rejim');
-    try{const w=window.Telegram&&Telegram.WebApp;if(w){const c=on?'#363e68':'#ffffff';w.setHeaderColor(c);w.setBackgroundColor(c)}}catch(_){}
+    try{const w=window.Telegram&&Telegram.WebApp;if(w){const c=on?'#2d2a28':'#ffffff';w.setHeaderColor(c);w.setBackgroundColor(c)}}catch(_){}
   }
   let v=null;try{v=localStorage.getItem('quizTheme')}catch(_){}
   theme(v==='dark');
