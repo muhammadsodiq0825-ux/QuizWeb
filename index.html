@@ -2292,7 +2292,11 @@ async function sendCorrectedToBot(btn,box){
     say('✅ Fayl bot chatiga yuborildi. Bot chatini ochib, faylni qurilmangizga yuklab oling.');
     if(btn){
       btn.textContent='💬 Bot chatini ochish';btn.disabled=false;
-      btn.onclick=()=>{try{w.openTelegramLink(BOT_CHAT_URL)}catch(_){try{w.close()}catch(__){}}};
+      btn.onclick=()=>{
+        // Mini App bot chatidan ochilgan bo‘lsa, havola o‘sha chatga olib boradi va ekran o‘zgarmaydi — shuning uchun oynani yopamiz
+        let ok=false;try{w.openTelegramLink(BOT_CHAT_URL);ok=true}catch(_){}
+        setTimeout(()=>{try{w.close()}catch(_){}},ok?400:0);
+      };
     }
     try{w.showAlert('Fayl yuborildi! Bot chatidan faylni yuklab oling.')}catch(_){}
   }catch(e){
@@ -2886,6 +2890,16 @@ img.formula-img.crop{display:block;max-width:100%;max-height:none;height:auto;wi
 .fxo.on{border-color:#16a34a;background:#f0fdf4}.fxo.on:after{content:"✓";margin-left:auto;color:#16a34a;font-weight:800}
 .fxo.warn{border-color:#f59e0b;background:#fffbeb}.fxo.warn:after{content:"✓";margin-left:auto;color:#d97706;font-weight:800}
 .fxo img,.fxq img{max-width:100%}
+.fxo{align-items:flex-start}
+.fxo>span{flex:1;min-width:0}
+.fxo.on:after,.fxo.warn:after{margin-left:6px}
+.fxo .fxd{flex:none;border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:8px;padding:2px 8px;font-size:13px;line-height:1.5;cursor:pointer}
+.fxo.del{opacity:.6;border-style:dashed;background:#f8fafc;cursor:default}
+.fxo.del>span{text-decoration:line-through}
+.fxo.del .fxd{border-color:#bbf7d0;color:#166534}
+.fxo.sus{border-color:#fca5a5}
+.fxbd{display:inline-block;font-size:11px;font-weight:700;color:#b91c1c;background:#fee2e2;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.fxtip{font-size:12px;color:#475569;margin:0 0 6px}
 .fxe{padding:18px 8px;text-align:center;color:#475569}
 .fxdone{text-align:center;padding:24px 8px}.fxdone p{color:#475569}
 </style>
@@ -3212,7 +3226,11 @@ function report(){
   }
   const cnt={};d.forEach(q=>cnt[q.order.length]=(cnt[q.order.length]||0)+1);
   const usual=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],odd=nums(q=>q.order.length!==usual);
-  if(odd.length)chunks.push('<b>Variantlar soni '+usual+' ta emas, asl fayl bilan solishtiring ('+odd.length+'):</b><br>'+odd.map(n=>'#'+n).join(', '));
+  if(odd.length){
+    const oq=d.filter(q=>q.order.length!==usual).map(q=>[Number(q.sourceNum)||Number(q.num)||0,q.order.length]).sort((a,b)=>a[0]-b[0]);
+    chunks.push('<b>Variantlar soni '+usual+' ta emas, asl fayl bilan solishtiring ('+oq.length+'):</b><br>'+oq.map(x=>'#'+x[0]+' ('+x[1]+' ta)').join(', '));
+  }
+  const over=d.some(q=>q.order.length>usual);
   const dup=nums(q=>q.conflict);
   if(dup.length)chunks.push('<b>Bir xil savol, lekin har xil javob belgilangan ('+dup.length+'):</b><br>'+dup.map(n=>'#'+n).join(', '));
   if(numbering.has){
@@ -3223,14 +3241,19 @@ function report(){
   if(many.length)chunks.push('<b>Bir nechta to‘g‘ri javob belgilangan ('+many.length+'):</b><br>'+many.map(n=>'#'+n).join(', '));
   if(none.length)chunks.push('<b>To‘g‘ri javob belgilanmagan ('+none.length+'):</b><br>'+none.map(n=>'#'+n).join(', '));
   if(!chunks.length)return null;
-  const note='<br><br>👉 Xatoliklarni to‘g‘irlash uchun <b>«🛠 Xatoliklarni to‘g‘irlash»</b> tugmasini bosing.'
-    +(many.length||none.length?'<br>Javob belgisi xato savollar tuzatilmaguncha testga kiritilmaydi.':'');
-  return {title:'⚠ Xatoliklar ro‘yxati',html:'<b>Fayldagi aniqlangan xatoliklar</b><br><br>'+chunks.join('<br><br>')+note};
+  // "To‘g‘irlash" oynasi faqat javob belgisi, ziddiyat va raqamlash xatolarini tuzata oladi.
+  // Variantlar soni / o‘qilmagan savollar uchun u hech narsa ko‘rsatmaydi — shuning uchun tugma taklif qilinmaydi.
+  const fixable=!!(many.length||none.length||dup.length||numbering.has||over);
+  const note=fixable?('<br><br>👉 Xatoliklarni to‘g‘irlash uchun <b>«🛠 Xatoliklarni to‘g‘irlash»</b> tugmasini bosing.'
+    +(many.length||none.length?'<br>Javob belgisi xato savollar tuzatilmaguncha testga kiritilmaydi.':'')
+    +(over?'<br>Ortiqcha variant (masalan, boshqa savoldan qolib ketgan) bo‘lsa, tuzatish oynasida uning yonidagi 🗑 tugmasi bilan o‘chirasiz. Haqiqiy variantni o‘chirmaslik uchun buni o‘zingiz tanlaysiz.':''))
+    :'<br><br>ℹ️ Bu xatoliklarni dastur o‘zi tuzata olmaydi. Ko‘rsatilgan savollarni asl fayldan tekshiring; kerak bo‘lsa Word faylda to‘g‘rilab, qayta yuklang. Savollar testga kiritilgan.';
+  return {title:'⚠ Xatoliklar ro‘yxati',html:'<b>Fayldagi aniqlangan xatoliklar</b><br><br>'+chunks.join('<br><br>')+note,fixable};
 }
 function showReport(){
   const r=report();if(!r)return;
-  if(!/\.(docx|pdf)$/i.test(currentName||''))return void dialog(r.html.split('<br><br>👉')[0]+'<br><br>Tuzatish faqat .docx faylda mumkin.',[['OK','p']]);
-  dialog(r.html,[['🛠 Xatoliklarni to‘g‘irlash','p',()=>openFixer()],['Yopish','s']]);
+  if(!/\.(docx|pdf)$/i.test(currentName||''))return void dialog(r.html.split('<br><br>👉')[0].split('<br><br>ℹ️')[0]+(r.fixable?'<br><br>Tuzatish faqat .docx faylda mumkin.':''),[['OK','p']]);
+  dialog(r.html,r.fixable?[['🛠 Xatoliklarni to‘g‘irlash','p',()=>openFixer()],['Yopish','s']]:[['Yopish','p']]);
 }
 // raqamlashi tuzatilgan, lekin hali yuklab olinmagan bo‘lishi mumkin bo‘lgan fayllar
 const RN={set(n,v){try{v?localStorage.setItem('quizRenum:'+n,'1'):localStorage.removeItem('quizRenum:'+n)}catch(_){}this.m[n]=v},get(n){if(n in this.m)return this.m[n];try{return !!localStorage.getItem('quizRenum:'+n)}catch(_){return false}},m:{},pdf:new Set()};
@@ -3449,7 +3472,6 @@ function fxStrip(el,tier){
     if(el.nodeName==='w:tc'){const pr=wChild(el,'w:tcPr'),s=pr&&wChild(pr,'w:shd');if(s&&fxFill(s))pr.removeChild(s)}
     fxParas(el).forEach(p=>{const pr=wChild(p,'w:pPr'),s=pr&&wChild(pr,'w:shd');if(s&&fxFill(s))pr.removeChild(s)});
     const m=fxFindMark(fxText(el));if(m)fxEdit(el,m.start,m.end,'');
-    {const ft=fxText(el),em=ft.match(END_RE);if(em)fxEdit(el,em.index,ft.length,'');}
   }else if(tier==='color'){
     runs.forEach(r=>{const rp=wChild(r,'w:rPr');if(!rp)return;const c=wChild(rp,'w:color');if(c&&fxColorOn(c))rp.removeChild(c)});
   }else{
@@ -3469,7 +3491,6 @@ function fxRemove(q,letter){
   const ref=q.refs[q.order.indexOf(letter)];if(!ref)return;
   const tier=fxTier(q.style);
   fxStrip(ref.node,tier);fxStrip(ref.c0,tier);
-  if(ref.soft&&ref.node){const ft=fxText(ref.node),sm=ft.match(/^[\s\u00a0\u200b\u2060]*\+/);if(sm)fxEdit(ref.node,sm[0].length-1,sm[0].length,'');}
 }
 function fxNums(s){
   const out=new Set();
@@ -3507,9 +3528,15 @@ async function openFixer(){
     dialog('Bu faylni tuzatib bo‘lmaydi (dastur o‘zi saqlagan yoki o‘qib bo‘lmaydigan format). Asl Word faylni qayta yuklang.',[['OK','p']]);return;
   }
   const state=new Map(),shown=new Set();
-  const addQ=(q,kind)=>{shown.add(q);if(!state.has(q))state.set(q,{init:new Set(q.marks),sel:new Set(q.marks),kind})};
-  draft.forEach(q=>{if(q.order.length<2)return;if(!q.marks.length)addQ(q,'none');else if(q.marks.length>1)addQ(q,'many');else if(q.conflict)addQ(q,'dup')});
-  const nNone=[...state.values()].filter(s=>s.kind==='none').length,nMany=[...state.values()].filter(s=>s.kind==='many').length;
+  const addQ=(q,kind)=>{shown.add(q);if(!state.has(q))state.set(q,{init:new Set(q.marks),sel:new Set(q.marks),del:new Set(),kind})};
+  const cntOpt={};draft.forEach(q=>cntOpt[q.order.length]=(cntOpt[q.order.length]||0)+1);
+  const usual=+Object.keys(cntOpt).sort((a,b)=>cntOpt[b]-cntOpt[a])[0]||4;
+  draft.forEach(q=>{if(q.order.length<2)return;if(!q.marks.length)addQ(q,'none');else if(q.marks.length>1)addQ(q,'many');else if(q.conflict)addQ(q,'dup');else if(q.order.length>usual)addQ(q,'odd')});
+  const cntK=k=>[...state.values()].filter(s=>s.kind===k).length;
+  const nNone=cntK('none'),nMany=cntK('many'),nDup=cntK('dup'),nOdd=cntK('odd');
+  // bir xil savol (matni va variantlari bir xil) — o‘chirilgan variantlar hisobga olinmaydi
+  const gkey=q=>{const st=state.get(q),del=st?st.del:null;return JSON.stringify([normTx(q.text),q.order.filter(l=>!del||!del.has(l)).map(l=>normTx(q.options[l])).sort()])};
+  const siblings=q=>{if(q.order.length<2)return[];const k=gkey(q);return draft.filter(x=>x!==q&&x.order.length>1&&gkey(x)===k)};
 
   const o=document.createElement('div');o.className='fx';
   o.innerHTML='<div class="fx-h"><span>🛠 Xatoliklarni to‘g‘irlash</span><button type="button" class="fx-x">✕</button></div>'
@@ -3520,11 +3547,62 @@ async function openFixer(){
    +'<div class="fx-f"><button type="button" class="fx-ok" disabled>💾 Faylga qo‘llash</button></div>';
   document.body.appendChild(o);
   const $=s=>o.querySelector(s);
-  $('.fx-note').textContent='Javob belgilanmagan: '+nNone+' ta, bittadan ko‘p belgilangan: '+nMany+' ta savol. To‘g‘ri variant ustiga bosing — faqat o‘sha belgi qoladi, qolganlari o‘chiriladi.';
+  $('.fx-note').textContent='Javob belgilanmagan: '+nNone+' ta, bittadan ko‘p belgilangan: '+nMany+' ta'+(nDup?', bir xil savolga har xil javob: '+nDup+' ta':'')+(nOdd?', variantlari '+usual+' tadan ko‘p: '+nOdd+' ta':'')+' savol. To‘g‘ri variant ustiga bosing — faqat o‘sha belgi qoladi.'+(nOdd?' Ortiqcha (boshqa savoldan qolib ketgan) variantni 🗑 tugmasi bilan o‘chiring; qolgan variantlar harflari avtomatik tartiblanadi.':'');
   if(renumDone){const e=$('.fx-num');e.hidden=false;e.textContent='✅ Raqamlash xatosi bartaraf etildi: savollar 1 dan '+draft.length+' gacha tartiblandi.'}
 
-  const changed=()=>[...state].filter(([q,s])=>!(s.sel.size===s.init.size&&[...s.sel].every(l=>s.init.has(l))));
-  const status=(st)=>(st.kind==='manual'?'✏️ ':'')+(st.sel.size===1?'✅ Bitta javob tanlangan':st.sel.size>1?'⚠ '+st.sel.size+' ta javob belgilangan':'⛔ Javob belgilanmagan');
+  const changed=()=>[...state].filter(([q,s])=>s.del.size||!(s.sel.size===s.init.size&&[...s.sel].every(l=>s.init.has(l))));
+  const status=(st)=>(st.kind==='manual'?'✏️ ':'')+(st.sel.size===1?'✅ Bitta javob tanlangan':st.sel.size>1?'⚠ '+st.sel.size+' ta javob belgilangan':'⛔ Javob belgilanmagan')+(st.del.size?' · 🗑 '+st.del.size+' ta variant o‘chiriladi':'');
+  const redraw=q=>{const el=o.querySelector('#fxq'+draft.indexOf(q));if(el)el.replaceWith(card(q))};
+  // bir xil savollarda tanlangan javob matni bo‘yicha hammasini moslashtiradi
+  function syncGroup(q,strict){
+    const sibs=siblings(q);if(!sibs.length)return[];
+    const pick1=x=>{const s=state.get(x);return s&&s.sel.size===1?normTx(x.options[[...s.sel][0]]):null};
+    let tx=pick1(q);
+    if(tx===null&&!strict){const f=sibs.find(x=>pick1(x)!==null);if(f)tx=pick1(f)}
+    const done=[];
+    [q,...sibs].forEach(x=>{
+      if(!state.has(x))addQ(x,'dup');else shown.add(x);
+      const sx=state.get(x);
+      const L2=tx===null?null:x.order.find(l=>!sx.del.has(l)&&normTx(x.options[l])===tx);
+      const same=L2?(sx.sel.size===1&&sx.sel.has(L2)):sx.sel.size===0;
+      if(tx!==null&&!L2)return;
+      if(!same){sx.sel.clear();if(L2)sx.sel.add(L2);if(x!==q)done.push(x)}
+      if(x!==q)redraw(x);
+    });
+    return sibs;
+  }
+  // variant o‘chirilganda bir xil savol topilsa: javobni o‘zgartirmaymiz, faqat ro‘yxatga chiqaramiz
+  function revealGroup(q){
+    const sibs=siblings(q);if(!sibs.length)return[];
+    const pick1=x=>{const s=state.get(x);return s&&s.sel.size===1?normTx(x.options[[...s.sel][0]]):null};
+    const a=pick1(q),diff=sibs.filter(x=>pick1(x)!==a);
+    if(diff.length)[q,...sibs].forEach(x=>{if(!state.has(x))addQ(x,'dup');else shown.add(x)});
+    return diff;
+  }
+  function pickOpt(q,L){
+    const st=state.get(q);
+    if(st.sel.size===1&&st.sel.has(L))st.sel.clear();else{st.sel.clear();st.sel.add(L)}
+    const fresh=siblings(q).some(x=>!shown.has(x));
+    const sibs=syncGroup(q,true);
+    if(fresh){render();const el=o.querySelector('#fxq'+draft.indexOf(q));if(el)el.scrollIntoView({block:'nearest'})}else{redraw(q);updateFoot()}
+    const m=$('.fx-msg');m.textContent='';if(sibs.length)m.textContent='🔁 Bir xil savol(lar): '+sibs.map(x=>'#'+(x.sourceNum||x.num)).join(', ')+' — javob ham shunga moslashtirildi.';
+  }
+  function toggleDel(q,L){
+    const st=state.get(q);
+    if(st.del.has(L))st.del.delete(L);
+    else{
+      if(q.order.length-st.del.size<=2){$('.fx-msg').textContent='Savolda kamida 2 ta variant qolishi kerak.';return}
+      st.del.add(L);st.sel.delete(L);
+    }
+    const diff=revealGroup(q);
+    render();
+    const m=$('.fx-msg');
+    const extra=diff.length?' Bir xil savol topildi: '+diff.map(x=>'#'+(x.sourceNum||x.num)).join(', ')+' — javoblari har xil, to‘g‘risini tanlang (hammasida moslashadi).':'';
+    if(st.del.has(L))m.textContent='🗑 #'+(q.sourceNum||q.num)+' savoldan '+L+') o‘chiriladi.'+extra;
+    else m.textContent='↩ '+L+') qaytarildi.'+extra;
+    const el=o.querySelector('#fxq'+draft.indexOf(q));if(el)el.scrollIntoView({block:'nearest'});
+  }
+  const looksStray=t=>{const s=String(t).replace(/<[^>]+>/g,'').trim();return /[?:]$/.test(s)};
   function updateFoot(){const n=changed().length,b=$('.fx-ok');b.disabled=!n&&!renum;b.textContent=n?'💾 Qo‘llash va yuklab olish ('+n+')':renum?'📥 Tuzatilgan faylni yuklab olish':'💾 Qo‘llash va yuklab olish'}
   function card(q){
     const st=state.get(q),c=document.createElement('div');c.className='fxc';c.id='fxq'+draft.indexOf(q);
@@ -3534,12 +3612,21 @@ async function openFixer(){
     h.append(b,t);
     const tx=document.createElement('div');tx.className='fxq';tx.innerHTML=safeHTML(q.text);
     c.append(h,tx);
+    if(q.order.length>usual){const tp=document.createElement('div');tp.className='fxtip';tp.textContent='Bu savolda '+q.order.length+' ta variant bor (odatda '+usual+' ta). Boshqa savoldan qolib ketgan variant bo‘lsa, uni 🗑 bilan o‘chiring.';c.append(tp)}
+    const live=q.order.length-st.del.size;
     q.order.forEach(L=>{
-      const r=document.createElement('div');r.className='fxo'+(st.sel.has(L)?(st.sel.size>1?' warn':' on'):'');
+      const isDel=st.del.has(L);
+      const r=document.createElement('div');r.className='fxo'+(isDel?' del':st.sel.has(L)?(st.sel.size>1?' warn':' on'):'')+(!isDel&&q.order.length>usual&&looksStray(q.options[L])?' sus':'');
       const lb=document.createElement('b');lb.textContent=L+')';
       const sp=document.createElement('span');sp.innerHTML=safeHTML(q.options[L]);
       r.append(lb,sp);
-      r.onclick=()=>{if(st.sel.size===1&&st.sel.has(L))st.sel.clear();else{st.sel.clear();st.sel.add(L)}c.replaceWith(card(q));updateFoot()};
+      r.onclick=()=>{if(isDel)return;pickOpt(q,L)};
+      if(isDel||(live>2&&(q.order.length>usual||st.kind==='manual'))){
+        const d=document.createElement('button');d.type='button';d.className='fxd';
+        d.textContent=isDel?'↩':'🗑';d.title=isDel?'Qaytarish':'Bu variantni o‘chirish';
+        d.onclick=e=>{e.stopPropagation();toggleDel(q,L)};
+        r.append(d);
+      }
       c.append(r);
     });
     return c;
@@ -3549,7 +3636,7 @@ async function openFixer(){
     const list=draft.filter(q=>shown.has(q));
     if(!list.length){const e=document.createElement('div');e.className='fxe';e.textContent='✅ Avtomatik aniqlangan xatolik yo‘q. Noto‘g‘ri variant belgilangan savol bo‘lsa, raqamini yuqoriga kiriting.';L.append(e)}
     updateFoot();
-    [['none','⛔ To‘g‘ri javob belgilanmagan savollar'],['many','⚠ Bittadan ko‘p javob belgilangan savollar'],['dup','🔁 Bir xil savolga har xil javob (hammasida bir xil variantni tanlang)'],['manual','✏️ Qo‘lda qo‘shilgan savollar']].forEach(([k,title])=>{
+    [['none','⛔ To‘g‘ri javob belgilanmagan savollar'],['many','⚠ Bittadan ko‘p javob belgilangan savollar'],['dup','🔁 Bir xil savolga har xil javob (birini tanlasangiz, qolganlari ham moslashadi)'],['odd','🧹 Variantlari odatdagidan ko‘p — ortiqcha qoldiq variantni o‘chiring'],['manual','✏️ Qo‘lda qo‘shilgan savollar']].forEach(([k,title])=>{
       const g=list.filter(q=>state.get(q).kind===k);if(!g.length)return;
       const h=document.createElement('h3');h.style.cssText='margin:16px 0 8px;font-size:15px';h.textContent=title+' ('+g.length+')';
       L.append(h,...g.map(card));
@@ -3579,25 +3666,28 @@ async function openFixer(){
   async function apply(){
     const btn=$('.fx-ok');btn.disabled=true;btn.textContent='⏳ Saqlanmoqda…';
     try{
-      const kit=gen?null:fxDocKit(draft),idx=new Map(draft.map((q,i)=>[q,i])),ch=changed();
-      if(gen)ch.forEach(([q,st])=>{q.marks=[...st.sel];q.correct=q.marks.length===1?q.marks[0]:''});
-      else ch.forEach(([q,st])=>{
-        st.init.forEach(l=>{if(!st.sel.has(l))fxRemove(q,l)});
-        st.sel.forEach(l=>{if(!st.init.has(l))fxApply(q,l,kit)});
+      const idx=new Map(draft.map((q,i)=>[q,i])),ch=changed();
+      // asl draft o‘zgarmasligi uchun nusxada ishlaymiz (xato bo‘lsa qayta urinish mumkin)
+      const nd=draft.map(q=>({...q,options:{...q.options},order:[...q.order],marks:[...q.marks]}));
+      const want=new Map();
+      ch.forEach(([q,st])=>{
+        const t=nd[idx.get(q)],keep=q.order.filter(l=>!st.del.has(l));
+        if(keep.length<2)throw new Error('#'+(q.sourceNum||q.num)+' savolda kamida 2 ta variant qolishi kerak');
+        const map={},opts={};
+        keep.forEach((l,i)=>{const nl='ABCDEFGH'[i];map[l]=nl;opts[nl]=q.options[l]});
+        const sel=[...st.sel].filter(l=>map[l]).map(l=>map[l]);
+        t.order=keep.map(l=>map[l]);t.options=opts;t.marks=sel;t.correct=sel.length===1?sel[0]:'';
+        want.set(t,new Set(sel));
       });
-      let out;
-      if(gen)out=await buildDocx(draft);
-      else{ctx.zip.file('word/document.xml',new XMLSerializer().serializeToString(ctx.xml));
-        out=await ctx.zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'})}
+      let out=await buildDocx(nd);
       // Yozilgan belgilar qayta o‘qilganda to‘g‘ri chiqishini tekshiramiz
       const cd=(await parseDocx(out.slice(0))).draft||[];
       let okN=0;
-      ch.forEach(([q,st])=>{const r=cd[idx.get(q)];if(!r)return;
-        if(st.sel.size===1?(r.marks.length===1&&r.marks[0]===[...st.sel][0]):(r.marks.length===st.sel.size))okN++});
+      ch.forEach(([q,st])=>{const t=nd[idx.get(q)],r=cd[idx.get(q)];if(!r)return;const w=want.get(t);
+        if(r.order.length===t.order.length&&(w.size===1?(r.marks.length===1&&r.marks[0]===[...w][0]):(r.marks.length===w.size)))okN++});
       const saveName=isPdf?name.replace(/\.pdf$/i,'')+'_tuzatilgan.docx':name;
       if(okN<ch.length){
-        ch.forEach(([q,st])=>{q.marks=[...st.sel];q.correct=q.marks.length===1?q.marks[0]:''});
-        out=await buildDocx(draft);okN=ch.length;
+        out=await buildDocx(nd);okN=ch.length;
       }
       await saveToDevice(saveName,out,out.byteLength);
       const fv=document.getElementById('fromNum').value,tv=document.getElementById('toNum').value;
