@@ -3819,14 +3819,14 @@ window.startQuizTour=start;
 
 <style>
 :root{color-scheme:light}
-html.dark{color-scheme:dark;--bg:#232120;--card:#2d2a28;--border:#4d4843;--text:#f2ede7;--sub:#b9b1a7;--accent:#7b97f5;--accent-l:#383c4d;--green:#4ade80;--green-bg:#24412e;--red:#ff8a96;--red-bg:#4a2b30;--amber:#fbbf24;--amber-bg:#4a3d22}
+html.dark{color-scheme:dark;--bg:#141b29;--card:#1d2636;--border:#33425c;--text:#eaf0fb;--sub:#a9b8d0;--accent:#5aa0f2;--accent-l:#213350;--green:#4ade80;--green-bg:#183a31;--red:#ff8a98;--red-bg:#46293a;--amber:#fbbf24;--amber-bg:#443a22}
 html.dark .tsg-cb{background:#5b7cfa!important;border-color:#c7d2fe!important}
 html.dark .tsg-cb{color:transparent!important;text-shadow:0 0 0 #fff}
 html.dark body{background:var(--bg);color:var(--text)}
 html.dark .ubox{background:var(--card)}
-html.dark body .tsg-cb{background:#5b7cfa!important;border:1px solid #c7d2fe!important;color:#fff!important;text-shadow:none!important;opacity:1!important;box-shadow:0 0 0 2px #232120}
+html.dark body .tsg-cb{background:#5b7cfa!important;border:1px solid #c7d2fe!important;color:#fff!important;text-shadow:none!important;opacity:1!important;box-shadow:0 0 0 2px #141b29}
 #themeBtn{margin-right:46px}
-html.dark .ubox h1,html.dark .drop-zone .fname{color:#c2d0ff}
+html.dark .ubox h1,html.dark .drop-zone .fname{color:#9ec6ff}
 #themeBtn{flex:none;width:36px;height:30px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg);cursor:pointer}
 .saved-row{display:none!important}
 #flBtn,.fl-i{display:flex;align-items:center;gap:8px;width:100%;border:1.5px solid var(--border);border-radius:10px;background:var(--card);color:var(--text)}
@@ -3858,11 +3858,11 @@ html.dark .ubox h1,html.dark .drop-zone .fname{color:#c2d0ff}
       let o='';
       const put=(prop,v,map)=>{if(!v||v==='initial')return;const c=hsl(v);o+=prop+':'+(c?map(c,v):v)+(st.getPropertyPriority(prop)?'!important':'')+';'};
       const bgv=st.backgroundColor||st.getPropertyValue('background');
-      if(!/url\(|gradient/.test(bgv))put('background-color',bgv,(c,v)=>c.l>.75&&c.a>.5?(tint(v)?'hsl('+c.h+' 28% '+(c.l>.9?22:27)+'%)':c.l>.985?'#2d2a28':c.l>.95?'#34312e':c.l>.87?'#3d3935':'#48433e'):v);
-      put('color',st.color,(c,v)=>c.l<.5?(tint(v)||c.s>.6?'hsl('+c.h+' 90% 80%)':'#f0ebe5'):v);
+      if(!/url\(|gradient/.test(bgv))put('background-color',bgv,(c,v)=>c.l>.75&&c.a>.5?(tint(v)?'hsl('+c.h+' 32% '+(c.l>.9?20:25)+'%)':c.l>.985?'#1d2636':c.l>.95?'#243044':c.l>.87?'#2c3b54':'#364763'):v);
+      put('color',st.color,(c,v)=>c.l<.5?(tint(v)||c.s>.6?'hsl('+c.h+' 90% 80%)':'#e8eefa'):v);
       for(const side of ['top','right','bottom','left']){
         const short=(st.getPropertyValue('border-'+side)||st.getPropertyValue('border')||st.getPropertyValue('border-color')).match(/var\([^)]*\)/);
-        put('border-'+side+'-color',st.getPropertyValue('border-'+side+'-color')||(short&&short[0]),(c,v)=>c.l>.7&&!tint(v)?'#57524c':v);
+        put('border-'+side+'-color',st.getPropertyValue('border-'+side+'-color')||(short&&short[0]),(c,v)=>c.l>.7&&!tint(v)?'#38486a':v);
       }
       if(o)css+=r.selectorText.split(/,(?![^(]*\))/).map(x=>{x=x.trim();return /^html\b/.test(x)?x.replace(/^html/,'html.dark'):/^:root/.test(x)?x.replace(/^:root/,'html.dark'):'html.dark '+x}).join(',')+'{'+o+'}';
     }};
@@ -3874,7 +3874,7 @@ html.dark .ubox h1,html.dark .drop-zone .fname{color:#c2d0ff}
   function theme(on){
     if(on)build();
     d.classList.toggle('dark',on);tb.textContent=on?'☀️':'🌙';tb.setAttribute('aria-label',on?'Kunduzgi rejim':'Tungi rejim');
-    try{const w=window.Telegram&&Telegram.WebApp;if(w){const c=on?'#2d2a28':'#ffffff';w.setHeaderColor(c);w.setBackgroundColor(c)}}catch(_){}
+    try{const w=window.Telegram&&Telegram.WebApp;if(w){const c=on?'#1d2636':'#ffffff';w.setHeaderColor(c);w.setBackgroundColor(c)}}catch(_){}
   }
   let v=null;try{v=localStorage.getItem('quizTheme')}catch(_){}
   theme(v==='dark');
