@@ -2301,9 +2301,29 @@ async function sendCorrectedToBot(btn,box){
     try{w.showAlert('Fayl yuborildi! Bot chatidan faylni yuklab oling.')}catch(_){}
   }catch(e){
     const m=e.name==='AbortError'?'vaqt tugadi (60 soniya), internetni tekshirib qayta urinib ko‘ring':e.message;
-    say('❌ Fayl botga yuborilmadi: '+m,true);
+    // /start bosilmagan bo‘lsa — foydalanuvchi o‘zi tuzatadi; boshqa hamma holatda (Worker limiti tugagan, internet, server xatosi) fayl qurilmaning o‘ziga saqlanadi
+    if(!/\/start|initiate conversation|blocked by the user|chat not found/i.test(m)){
+      const how=await localSaveDocx(pendingCorrectedDocx.buffer,pendingCorrectedDocx.name);
+      if(how==='cancel'){say('Bekor qilindi.',true)}
+      else{say(how==='share'
+        ?'⚠️ Bot orqali yuborilmadi ('+m.slice(0,80)+'). Fayl “Ulashish” orqali saqlandi.'
+        :'⚠️ Bot orqali yuborilmadi ('+m.slice(0,80)+'). Fayl qurilmaga yuklanmoqda. Tushmasa, dasturni brauzerda ochib qayta urinib ko‘ring.',true)}
+    }else{
+      say('❌ Fayl botga yuborilmadi: '+m,true);
+    }
     if(btn){btn.disabled=false;btn.textContent=label}
   }finally{clearTimeout(tm)}
+}
+
+// Zaxira: avval “Ulashish” (share), bo‘lmasa oddiy yuklab olish
+async function localSaveDocx(buffer,name){
+  const fn=correctedFileName(name);
+  try{
+    const f=new File([buffer],fn,{type:DOCX_MIME});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:fn});return 'share'}
+  }catch(e){if(e&&e.name==='AbortError')return 'cancel'}
+  browserDownload(buffer,name);
+  return 'anchor';
 }
 
 function browserDownload(buffer,name){
