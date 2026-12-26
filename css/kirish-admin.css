@@ -1,0 +1,65 @@
+html.tsg-lock,html.tsg-lock body{overflow:hidden!important}
+#tsg{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:15px/1.5 'Segoe UI',Arial,sans-serif;color:#0f172a}
+.tsg-c{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:430px;box-shadow:0 20px 60px #0006;margin:auto}
+.tsg-c h2{margin:6px 0 12px;font-size:22px}
+.tsg-warn{background:#fffbeb;border:2px solid #f59e0b;color:#92400e;border-radius:12px;padding:12px 14px;font-weight:700;font-size:15.5px;text-align:center;margin-bottom:14px}
+.tsg-step{display:inline-block;background:#1d4ed8;color:#fff;border-radius:99px;padding:2px 12px;font-size:12.5px;font-weight:700}
+.tsg-tabs{display:flex;gap:6px;margin-bottom:8px}
+.tsg-tabs button{flex:1;padding:8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;cursor:pointer;font-weight:600}
+.tsg-tabs button.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.tsg-c label{display:block;font-size:13px;color:#64748b;margin:10px 0 3px}
+.tsg-c input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;box-sizing:border-box}
+.tsg-at{display:flex;align-items:center;border:1px solid #cbd5e1;border-radius:10px;padding-left:12px}
+.tsg-at input{border:0;outline:0}
+.tsg-m{min-height:20px;color:#dc2626;font-size:13.5px;margin:8px 0}
+.tsg-b{display:block;width:100%;padding:12px;border:0;border-radius:11px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none;box-sizing:border-box;margin-top:6px}
+.tsg-b.g{background:#f1f5f9;color:#0f172a;font-weight:600;font-size:14px}
+.tsg-b:disabled{opacity:.6}
+.tsg-l{background:none;border:0;color:#1d4ed8;cursor:pointer;margin-top:12px;font-size:14px}
+.tsg-ai{margin-top:6px;font-size:14px}
+.tsg-price{background:linear-gradient(135deg,#fef3c7,#fde68a);border:2px solid #f59e0b;border-radius:14px;padding:16px;text-align:center;font-size:25px;font-weight:800;color:#92400e;margin:12px 0}
+.tsg-note{font-size:17px;font-weight:700;text-align:center;margin:12px 0}
+.tsg-note a{color:#0284c7}
+.tsg-sm{font-size:13px;color:#64748b;text-align:center;margin:10px 0}
+.tsg-dev{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0}
+.tsg-dev small{display:block;color:#64748b}
+.tsg-dev button{background:#dc2626;color:#fff;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;font-weight:600}
+.tsg-cb{width:34px;height:34px;flex:none;border-radius:50%;border:1px solid #cbd5e1;background:#fff;color:#1d4ed8;font-size:17px;line-height:1;cursor:pointer;box-shadow:0 1px 6px #0002;padding:0;margin-left:8px;display:inline-flex;align-items:center;justify-content:center}
+.tsg-cb.box{position:absolute;top:12px;right:12px;margin:0;z-index:5}
+.tsg-cb.bar{margin-left:auto}
+#tsg-menu{position:fixed;z-index:2147482000;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;box-shadow:0 8px 30px #0003;min-width:190px;display:flex;flex-direction:column;gap:6px;color:#0f172a;font:13px 'Segoe UI',Arial,sans-serif}
+#tsg-menu[hidden]{display:none}
+#tsg-menu span{color:#64748b}
+#tsg-menu button{padding:10px 12px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:9px;cursor:pointer;font:600 13.5px 'Segoe UI',Arial,sans-serif;color:#0f172a;transition:background .12s,transform .08s,box-shadow .12s,border-color .12s;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
+#tsg-menu button:hover{background:#e0e7ff;border-color:#93a5f5}
+#tsg-menu button:active{background:#c7d2fe;border-color:#6366f1;transform:scale(.95);box-shadow:inset 0 2px 6px #0003}
+#tsg-menu #tlo:hover,#tsg-menu #tdel:hover{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
+#tsg-menu #tlo:active,#tsg-menu #tdel:active{background:#fecaca;transform:scale(.95);box-shadow:inset 0 2px 6px #0003}
+#tsg-menu #tdel{color:#b91c1c}
+#tsg-menu button:focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
+.tsg-cb:active{transform:scale(.88)}
+.tsg-cb.lab{position:absolute;top:13px;right:14px;margin:0;z-index:5}
+.tsg-pad{padding-right:64px!important}
+.tsg-b.red{background:#dc2626}
+.tsg-eye{position:relative}.tsg-eye input{padding-right:46px!important}
+.tsg-eye button{position:absolute;right:4px;top:0;bottom:0;margin:auto;width:38px;height:36px;border:0;background:none;cursor:pointer;font-size:18px;padding:0}
+.tsg-c label.tsg-of{display:flex;gap:8px;align-items:flex-start;margin-top:12px;color:#0f172a;font-size:14px}
+.tsg-c .tsg-of input{width:18px;height:18px;flex:none;margin:2px 0 0;padding:0}
+.tsg-of button{border:0;background:none;padding:0;color:#1d4ed8;text-decoration:underline;cursor:pointer;font:inherit}
+.tsg-ofm{max-width:640px;max-height:90vh;display:flex;flex-direction:column}
+.tsg-oft{overflow:auto;min-height:0}.tsg-oft h3{font-size:15px;margin:12px 0 4px}.tsg-oft p{margin:0}
+#tsg-ap-w,#tsg-pw-w{position:fixed;inset:0;z-index:2147483100;background:#0008;display:flex;align-items:center;justify-content:center;padding:10px;font:14px 'Segoe UI',Arial,sans-serif;color:#0f172a}
+.tsg-pc{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column}
+.tsg-ph{display:flex;justify-content:space-between;margin-bottom:8px}
+.tsg-ph button{border:0;background:none;font-size:20px;cursor:pointer}
+.tsg-eye input{margin-bottom:0}.tsg-pc input{padding:8px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px}
+.tsg-ov{overflow:auto}
+.tsg-ov table{width:100%;border-collapse:collapse}
+.tsg-ov td,.tsg-ov th{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+.tsg-ov td button{margin:0 2px;padding:5px 8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:7px;cursor:pointer}
+.tsg-ov .b{font-style:normal;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
+.b.none{background:#fee2e2;color:#b91c1c}.b.active{background:#dcfce7;color:#15803d}.b.expired{background:#fef3c7;color:#b45309}
+/* Admin panel: foydalanuvçilar röyhati scroll böladi */
+.tsg-pc{max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}
+#pl{flex:1;min-height:0;display:flex;flex-direction:column}
+.tsg-ov{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
